@@ -1,0 +1,1093 @@
+import 'dotenv/config';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import bcrypt from 'bcryptjs';
+import cookieParser from 'cookie-parser';
+import cors from 'cors';
+import express from 'express';
+import helmet from 'helmet';
+import { z } from 'zod';
+import { AuthenticatedRequest, requireAdmin, signAdminToken, verifyAdminToken } from './auth.js';
+import {
+  ConsultationMode,
+  getAvailabilityForDate,
+  getCalendarMonthStatus,
+  getTodayIST,
+} from './availability.js';
+import { createDatabase, initSchema } from './db.js';
+import { seedDatabase } from './seedData.js';
+import { attachVideoSignaling } from './signaling.js';
+
+const PORT = Number(process.env.PORT || 4000);
+
+function generateBookingRef(): string {
+  const year = new Date().getFullYear();
+  const code = crypto.randomBytes(3).toString('hex').toUpperCase();
+  return `KS-${year}-${code}`;
+}
+
+function generateRoomCode(): string {
+  return `ks-${crypto.randomBytes(4).toString('hex')}`;
+}
+
+function generateSecretToken(): string {
+  return crypto.randomBytes(16).toString('hex');
+}
+
+async function main() {
+  const db = await createDatabase();
+  await initSchema(db);
+  await seedDatabase(db);
+
+  const app = express();
+  app.use(
+    helmet({
+      contentSecurityPolicy: false,
+    })
+  );
+  app.use(
+    cors({
+      origin: true,
+      credentials: true,
+    })
+  );
+  app.use(express.json({ limit: '2mb' }));
+  app.use(cookieParser());
+
+  // Health check
+  app.get('/api/health', (_req, res) => {
+    res.json({ ok: true, timestamp: new Date().toISOString() });
+  });
+
+  // ==========================================
+  // PUBLIC CONFIG & CONTENT ENDPOINTS
+  // ==========================================
+  app.get('/api/public/config', async (_req, res) => {
+    try {
+      const row = await db.get<{ value_json: string }>('SELECT value_json FROM site_config WHERE key = ?', ['main']);
+      const config = row ? JSON.parse(row.value_json) : {};
+      res.json({ config });
+    } catch (err) {
+      res.status(500).json({ error: 'Failed to load site configuration.' });
+    }
+  });
+
+  app.get('/api/public/articles', async (req, res) => {
+    try {
+      const category = (req.query.category as string | undefined)?.trim();
+      const search = (req.query.search as string | undefined)?.trim().toLowerCase();
+
+      const rows = await db.all<{
+        id: number;
+        slug: string;
+        title: string;
+        category: string;
+        summary: string;
+        content: string;
+        image_url: string;
+        read_time: string;
+        featured: number;
+        published: number;
+        review_status: string;
+        created_at: string;
+        updated_at: string;
+      }>('SELECT * FROM health_articles WHERE published = 1 ORDER BY featured DESC, id ASC');
+
+      const filtered = rows.filter((a) => {
+        if (category && category !== 'All' && a.category.toLowerCase() !== category.toLowerCase()) {
+          return false;
+        }
+        if (search) {
+          const hay = `${a.title} ${a.category} ${a.summary} ${a.content}`.toLowerCase();
+          if (!hay.includes(search)) return false;
+        }
+        return true;
+      });
+
+      res.json({
+        articles: filtered.map((a) => ({
+          id: a.id,
+          slug: a.slug,
+          title: a.title,
+          category: a.category,
+          summary: a.summary,
+          content: a.content,
+          imageUrl: a.image_url,
+          readTime: a.read_time,
+          featured: Boolean(a.featured),
+          published: Boolean(a.published),
+          reviewStatus: a.review_status,
+          createdAt: a.created_at,
+          updatedAt: a.updated_at,
+        })),
+      });
+    } catch {
+      res.status(500).json({ error: 'Failed to fetch health articles.' });
+    }
+  });
+
+  app.get('/api/public/articles/:slug', async (req, res) => {
+    try {
+      const row = await db.get<Record<string, unknown>>(
+        'SELECT * FROM health_articles WHERE slug = ? AND published = 1',
+        [req.params.slug]
+      );
+      if (!row) {
+        res.status(404).json({ error: 'Article not found.' });
+        return;
+      }
+      const related = await db.all<Record<string, unknown>>(
+        'SELECT * FROM health_articles WHERE published = 1 AND slug != ? ORDER BY featured DESC, id ASC LIMIT 3',
+        [req.params.slug]
+      );
+      res.json({
+        article: {
+          id: row.id,
+          slug: row.slug,
+          title: row.title,
+          category: row.category,
+          summary: row.summary,
+          content: row.content,
+          imageUrl: row.image_url,
+          readTime: row.read_time,
+          featured: Boolean(row.featured),
+          reviewStatus: row.review_status,
+          createdAt: row.created_at,
+        },
+        related: related.map((a) => ({
+          id: a.id,
+          slug: a.slug,
+          title: a.title,
+          category: a.category,
+          summary: a.summary,
+          imageUrl: a.image_url,
+          readTime: a.read_time,
+        })),
+      });
+    } catch {
+      res.status(500).json({ error: 'Failed to load article.' });
+    }
+  });
+
+  // ==========================================
+  // AVAILABILITY & APPOINTMENT BOOKING
+  // ==========================================
+  app.get('/api/appointments/calendar-month', async (req, res) => {
+    try {
+      const month = (req.query.month as string | undefined)?.trim();
+      const type = (req.query.type as string | undefined)?.trim() as ConsultationMode;
+      if (!month || !/^\d{4}-\d{2}$/.test(month)) {
+        res.status(400).json({ error: 'Valid month (YYYY-MM) is required.' });
+        return;
+      }
+      if (type !== 'in_person' && type !== 'online_video') {
+        res.status(400).json({ error: 'Valid consultation type is required.' });
+        return;
+      }
+      const result = await getCalendarMonthStatus(db, month, type);
+      res.json(result);
+    } catch {
+      res.status(500).json({ error: 'Failed to fetch monthly calendar.' });
+    }
+  });
+
+  app.get('/api/appointments/availability', async (req, res) => {
+    try {
+      const date = (req.query.date as string | undefined)?.trim();
+      const type = (req.query.type as string | undefined)?.trim() as ConsultationMode;
+      if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+        res.status(400).json({ error: 'Valid date (YYYY-MM-DD) is required.' });
+        return;
+      }
+      if (type !== 'in_person' && type !== 'online_video') {
+        res.status(400).json({ error: 'Valid consultation type is required.' });
+        return;
+      }
+      const result = await getAvailabilityForDate(db, date, type);
+      res.json(result);
+    } catch {
+      res.status(500).json({ error: 'Failed to fetch slot availability.' });
+    }
+  });
+
+  const createAppointmentSchema = z.object({
+    consultationType: z.enum(['in_person', 'online_video']),
+    appointmentDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    timeSlot: z.string().regex(/^\d{2}:\d{2}$/),
+    patientName: z.string().trim().min(2).max(100),
+    patientPhone: z.string().trim().regex(/^[0-9+\-\s]{10,15}$/, 'Enter a valid 10-digit mobile number'),
+    patientEmail: z.string().trim().email().optional().or(z.literal('')),
+    patientAge: z.coerce.number().int().min(0).max(120),
+    patientGender: z.enum(['Male', 'Female', 'Other', 'Prefer not to say']),
+    reason: z.string().trim().min(3).max(500),
+    visitType: z.enum(['First Visit', 'Follow-up']),
+  });
+
+  app.post('/api/appointments', async (req, res) => {
+    try {
+      const parsed = createAppointmentSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({
+          error: parsed.error.issues[0]?.message || 'Invalid appointment details.',
+          issues: parsed.error.issues,
+        });
+        return;
+      }
+
+      const data = parsed.data;
+      const availability = await getAvailabilityForDate(db, data.appointmentDate, data.consultationType);
+      const matchingSlot = availability.slots.find((s) => s.time === data.timeSlot);
+
+      if (!matchingSlot || !matchingSlot.available) {
+        res.status(409).json({
+          error: 'The selected time slot is no longer available. Please choose another slot.',
+        });
+        return;
+      }
+
+      // Double-check against active booking race
+      const conflict = await db.get<{ id: number }>(
+        "SELECT id FROM appointments WHERE appointment_date = ? AND time_slot = ? AND consultation_type = ? AND status NOT IN ('cancelled', 'rejected')",
+        [data.appointmentDate, data.timeSlot, data.consultationType]
+      );
+      if (conflict) {
+        res.status(409).json({
+          error: 'This time slot was just booked by another patient. Please pick another time.',
+        });
+        return;
+      }
+
+      const bookingRef = generateBookingRef();
+      const now = new Date().toISOString();
+      const isOnline = data.consultationType === 'online_video';
+      const roomCode = isOnline ? generateRoomCode() : '';
+      const patientToken = isOnline ? generateSecretToken() : '';
+      const roomStatus = isOnline ? 'pending_approval' : 'not_applicable';
+
+      await db.run(
+        `INSERT INTO appointments
+         (booking_ref, consultation_type, appointment_date, time_slot, patient_name, patient_phone, patient_email, patient_age, patient_gender, reason, visit_type, status, notes, video_room_code, video_patient_token, video_room_status, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          bookingRef,
+          data.consultationType,
+          data.appointmentDate,
+          data.timeSlot,
+          data.patientName,
+          data.patientPhone,
+          data.patientEmail || '',
+          data.patientAge,
+          data.patientGender,
+          data.reason,
+          data.visitType,
+          'pending',
+          '',
+          roomCode,
+          patientToken,
+          roomStatus,
+          now,
+          now,
+        ]
+      );
+
+      // Generate short-lived lookup HMAC for confirmation screen right after booking
+      const lookupSig = crypto
+        .createHmac('sha256', process.env.JWT_SECRET || 'local-dev-secret-change-in-production-9f8e7d6c5b4a')
+        .update(`${bookingRef}:${data.patientPhone}`)
+        .digest('hex')
+        .slice(0, 24);
+
+      res.status(201).json({
+        appointment: {
+          bookingRef,
+          consultationType: data.consultationType,
+          appointmentDate: data.appointmentDate,
+          timeSlot: data.timeSlot,
+          patientName: data.patientName,
+          patientPhone: data.patientPhone,
+          patientEmail: data.patientEmail || '',
+          patientAge: data.patientAge,
+          patientGender: data.patientGender,
+          reason: data.reason,
+          visitType: data.visitType,
+          status: 'pending',
+          videoRoomStatus: roomStatus,
+          lookupSig,
+        },
+      });
+    } catch {
+      res.status(500).json({ error: 'Unable to complete booking at the moment.' });
+    }
+  });
+
+  app.get('/api/appointments/confirmation', async (req, res) => {
+    try {
+      const ref = (req.query.ref as string | undefined)?.trim().toUpperCase();
+      const sig = (req.query.sig as string | undefined)?.trim();
+      const phone = (req.query.phone as string | undefined)?.trim();
+
+      if (!ref) {
+        res.status(400).json({ error: 'Booking reference is required.' });
+        return;
+      }
+
+      const row = await db.get<Record<string, unknown>>(
+        'SELECT * FROM appointments WHERE booking_ref = ?',
+        [ref]
+      );
+      if (!row) {
+        res.status(404).json({ error: 'Appointment not found.' });
+        return;
+      }
+
+      const expectedSig = crypto
+        .createHmac('sha256', process.env.JWT_SECRET || 'local-dev-secret-change-in-production-9f8e7d6c5b4a')
+        .update(`${row.booking_ref}:${row.patient_phone}`)
+        .digest('hex')
+        .slice(0, 24);
+
+      const normalizedRowPhone = String(row.patient_phone).replace(/\D/g, '').slice(-10);
+      const normalizedInputPhone = (phone || '').replace(/\D/g, '').slice(-10);
+
+      const authorized =
+        (sig && sig === expectedSig) ||
+        (normalizedInputPhone.length >= 10 && normalizedInputPhone === normalizedRowPhone);
+
+      if (!authorized) {
+        res.status(403).json({ error: 'Please provide the registered mobile number to view this booking.' });
+        return;
+      }
+
+      const canExposeJoinLink =
+        row.consultation_type === 'online_video' &&
+        row.status === 'confirmed' &&
+        (row.video_room_status === 'ready' || row.video_room_status === 'live');
+
+      res.json({
+        appointment: {
+          bookingRef: row.booking_ref,
+          consultationType: row.consultation_type,
+          appointmentDate: row.appointment_date,
+          timeSlot: row.time_slot,
+          patientName: row.patient_name,
+          patientPhone: row.patient_phone,
+          patientEmail: row.patient_email,
+          patientAge: row.patient_age,
+          patientGender: row.patient_gender,
+          reason: row.reason,
+          visitType: row.visit_type,
+          status: row.status,
+          videoRoomStatus: row.video_room_status,
+          videoRoomCode: canExposeJoinLink ? row.video_room_code : undefined,
+          videoPatientToken: canExposeJoinLink ? row.video_patient_token : undefined,
+          createdAt: row.created_at,
+        },
+      });
+    } catch {
+      res.status(500).json({ error: 'Failed to retrieve booking details.' });
+    }
+  });
+
+  // ==========================================
+  // VIDEO ROOM VERIFICATION
+  // ==========================================
+  app.post('/api/video/verify', async (req, res) => {
+    try {
+      const schema = z.object({
+        bookingRef: z.string().trim().optional(),
+        phone: z.string().trim().optional(),
+        roomCode: z.string().trim().optional(),
+        token: z.string().trim().optional(),
+        role: z.enum(['patient', 'doctor']).optional(),
+      });
+
+      const parsed = schema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: 'Invalid verification parameters.' });
+        return;
+      }
+
+      const { bookingRef, phone, roomCode, token, role } = parsed.data;
+
+      // Doctor verification via admin cookie/bearer
+      if (role === 'doctor') {
+        const authHeader = req.headers.authorization;
+        const bearerToken = authHeader?.startsWith('Bearer ') ? authHeader.slice(7).trim() : undefined;
+        const cookieToken = req.cookies?.ks_admin_token as string | undefined;
+        const adminToken = bearerToken || cookieToken || token;
+        const admin = adminToken ? verifyAdminToken(adminToken) : null;
+        if (!admin || !roomCode) {
+          res.status(403).json({ error: 'Doctor authentication required to enter room.' });
+          return;
+        }
+        const row = await db.get<Record<string, unknown>>(
+          'SELECT * FROM appointments WHERE video_room_code = ?',
+          [roomCode]
+        );
+        if (!row) {
+          res.status(404).json({ error: 'Video room not found.' });
+          return;
+        }
+        res.json({
+          verified: true,
+          role: 'doctor',
+          wsToken: adminToken,
+          room: {
+            roomCode: row.video_room_code,
+            bookingRef: row.booking_ref,
+            patientName: row.patient_name,
+            appointmentDate: row.appointment_date,
+            timeSlot: row.time_slot,
+            reason: row.reason,
+            status: row.status,
+            videoRoomStatus: row.video_room_status,
+          },
+        });
+        return;
+      }
+
+      // Patient verification: either (roomCode + token) OR (bookingRef + phone)
+      let row: Record<string, unknown> | undefined;
+      if (roomCode && token) {
+        row = await db.get<Record<string, unknown>>(
+          'SELECT * FROM appointments WHERE video_room_code = ? AND video_patient_token = ?',
+          [roomCode, token]
+        );
+      } else if (bookingRef && phone) {
+        const candidate = await db.get<Record<string, unknown>>(
+          'SELECT * FROM appointments WHERE booking_ref = ?',
+          [bookingRef.trim().toUpperCase()]
+        );
+        if (candidate) {
+          const p1 = String(candidate.patient_phone).replace(/\D/g, '').slice(-10);
+          const p2 = phone.replace(/\D/g, '').slice(-10);
+          if (p1 && p1 === p2) row = candidate;
+        }
+      }
+
+      if (!row) {
+        res.status(404).json({ error: 'No matching online consultation found. Check your booking reference and mobile number.' });
+        return;
+      }
+
+      if (row.consultation_type !== 'online_video') {
+        res.status(400).json({ error: 'This booking is an in-person clinic appointment, not an online video consultation.' });
+        return;
+      }
+
+      if (row.status !== 'confirmed') {
+        res.status(403).json({
+          error: `Your appointment status is currently "${row.status}". Video rooms open once the doctor confirms your appointment.`,
+          status: row.status,
+        });
+        return;
+      }
+
+      if (row.video_room_status !== 'ready' && row.video_room_status !== 'live') {
+        res.status(403).json({
+          error: 'Your private video consultation room has not been activated by the clinic yet. Please check back shortly or call 7095835048.',
+          videoRoomStatus: row.video_room_status,
+        });
+        return;
+      }
+
+      res.json({
+        verified: true,
+        role: 'patient',
+        wsToken: row.video_patient_token,
+        room: {
+          roomCode: row.video_room_code,
+          bookingRef: row.booking_ref,
+          patientName: row.patient_name,
+          appointmentDate: row.appointment_date,
+          timeSlot: row.time_slot,
+          status: row.status,
+          videoRoomStatus: row.video_room_status,
+        },
+      });
+    } catch {
+      res.status(500).json({ error: 'Failed to verify consultation room.' });
+    }
+  });
+
+  // ==========================================
+  // CONTACT FORM SUBMISSION
+  // ==========================================
+  app.post('/api/contact', async (req, res) => {
+    try {
+      const schema = z.object({
+        name: z.string().trim().min(2).max(100),
+        phone: z.string().trim().regex(/^[0-9+\-\s]{10,15}$/, 'Please enter a valid phone number'),
+        email: z.string().trim().email().optional().or(z.literal('')),
+        message: z.string().trim().min(5).max(1500),
+      });
+      const parsed = schema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid contact details.' });
+        return;
+      }
+
+      const d = parsed.data;
+      await db.run(
+        'INSERT INTO contact_messages (name, phone, email, message, status, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+        [d.name, d.phone, d.email || '', d.message, 'unread', new Date().toISOString()]
+      );
+
+      res.status(201).json({ ok: true, message: 'Thank you. Your message has been received by the clinic.' });
+    } catch {
+      res.status(500).json({ error: 'Failed to submit your message.' });
+    }
+  });
+
+  // ==========================================
+  // ADMIN AUTHENTICATION
+  // ==========================================
+  app.post('/api/admin/login', async (req, res) => {
+    try {
+      const schema = z.object({
+        username: z.string().trim().min(1),
+        password: z.string().min(1),
+      });
+      const parsed = schema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: 'Username and password are required.' });
+        return;
+      }
+
+      const admin = await db.get<{ id: number; username: string; password_hash: string; role: 'admin' }>(
+        'SELECT * FROM admin_users WHERE username = ?',
+        [parsed.data.username]
+      );
+
+      if (!admin) {
+        res.status(401).json({ error: 'Invalid credentials.' });
+        return;
+      }
+
+      const match = await bcrypt.compare(parsed.data.password, admin.password_hash);
+      if (!match) {
+        res.status(401).json({ error: 'Invalid credentials.' });
+        return;
+      }
+
+      const token = signAdminToken({ sub: admin.id, username: admin.username, role: 'admin' });
+      res.cookie('ks_admin_token', token, {
+        httpOnly: true,
+        sameSite: 'lax',
+        secure: process.env.NODE_ENV === 'production',
+        maxAge: 12 * 60 * 60 * 1000,
+      });
+
+      res.json({
+        token,
+        admin: { username: admin.username, role: admin.role },
+      });
+    } catch {
+      res.status(500).json({ error: 'Login failed.' });
+    }
+  });
+
+  app.post('/api/admin/logout', (_req, res) => {
+    res.clearCookie('ks_admin_token');
+    res.json({ ok: true });
+  });
+
+  app.get('/api/admin/me', requireAdmin, (req: AuthenticatedRequest, res) => {
+    res.json({ admin: req.admin });
+  });
+
+  // ==========================================
+  // PROTECTED ADMIN DASHBOARD APIS
+  // ==========================================
+  app.get('/api/admin/overview', requireAdmin, async (_req, res) => {
+    try {
+      const today = getTodayIST();
+      const all = await db.all<{ appointment_date: string; status: string; consultation_type: string }>(
+        'SELECT appointment_date, status, consultation_type FROM appointments'
+      );
+
+      const stats = {
+        total: all.length,
+        today: all.filter((a) => a.appointment_date === today && a.status !== 'cancelled' && a.status !== 'rejected').length,
+        upcoming: all.filter(
+          (a) => a.appointment_date >= today && (a.status === 'pending' || a.status === 'confirmed')
+        ).length,
+        pending: all.filter((a) => a.status === 'pending').length,
+        completed: all.filter((a) => a.status === 'completed').length,
+        cancelled: all.filter((a) => a.status === 'cancelled' || a.status === 'rejected').length,
+      };
+
+      const unreadMessages = await db.get<{ cnt: number }>(
+        "SELECT COUNT(*) as cnt FROM contact_messages WHERE status = 'unread'"
+      );
+
+      res.json({ stats, unreadMessages: Number(unreadMessages?.cnt || 0) });
+    } catch {
+      res.status(500).json({ error: 'Failed to load dashboard overview.' });
+    }
+  });
+
+  app.get('/api/admin/appointments', requireAdmin, async (req, res) => {
+    try {
+      const search = (req.query.search as string | undefined)?.trim().toLowerCase();
+      const date = (req.query.date as string | undefined)?.trim();
+      const type = (req.query.type as string | undefined)?.trim();
+      const status = (req.query.status as string | undefined)?.trim();
+
+      const rows = await db.all<Record<string, unknown>>(
+        'SELECT * FROM appointments ORDER BY appointment_date DESC, time_slot ASC, id DESC'
+      );
+
+      const filtered = rows.filter((r) => {
+        if (date && r.appointment_date !== date) return false;
+        if (type && type !== 'all' && r.consultation_type !== type) return false;
+        if (status && status !== 'all' && r.status !== status) return false;
+        if (search) {
+          const hay = `${r.booking_ref} ${r.patient_name} ${r.patient_phone} ${r.reason}`.toLowerCase();
+          if (!hay.includes(search)) return false;
+        }
+        return true;
+      });
+
+      res.json({
+        appointments: filtered.map((r) => ({
+          id: r.id,
+          bookingRef: r.booking_ref,
+          consultationType: r.consultation_type,
+          appointmentDate: r.appointment_date,
+          timeSlot: r.time_slot,
+          patientName: r.patient_name,
+          patientPhone: r.patient_phone,
+          patientEmail: r.patient_email,
+          patientAge: r.patient_age,
+          patientGender: r.patient_gender,
+          reason: r.reason,
+          visitType: r.visit_type,
+          status: r.status,
+          notes: r.notes,
+          videoRoomCode: r.video_room_code,
+          videoPatientToken: r.video_patient_token,
+          videoRoomStatus: r.video_room_status,
+          createdAt: r.created_at,
+          updatedAt: r.updated_at,
+        })),
+      });
+    } catch {
+      res.status(500).json({ error: 'Failed to fetch appointments.' });
+    }
+  });
+
+  app.patch('/api/admin/appointments/:id', requireAdmin, async (req, res) => {
+    try {
+      const id = Number(req.params.id);
+      const existing = await db.get<Record<string, unknown>>('SELECT * FROM appointments WHERE id = ?', [id]);
+      if (!existing) {
+        res.status(404).json({ error: 'Appointment not found.' });
+        return;
+      }
+
+      const schema = z.object({
+        status: z.enum(['pending', 'confirmed', 'completed', 'cancelled', 'rejected']).optional(),
+        appointmentDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+        timeSlot: z.string().regex(/^\d{2}:\d{2}$/).optional(),
+        notes: z.string().max(1000).optional(),
+        videoRoomStatus: z.enum(['pending_approval', 'ready', 'live', 'ended', 'revoked', 'not_applicable']).optional(),
+        createVideoRoom: z.boolean().optional(),
+      });
+
+      const parsed = schema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: 'Invalid appointment update payload.' });
+        return;
+      }
+
+      const d = parsed.data;
+      const nextDate = d.appointmentDate || String(existing.appointment_date);
+      const nextSlot = d.timeSlot || String(existing.time_slot);
+      const nextStatus = d.status || String(existing.status);
+      const nextNotes = d.notes !== undefined ? d.notes : String(existing.notes || '');
+
+      if (d.appointmentDate || d.timeSlot) {
+        const conflict = await db.get<{ id: number }>(
+          "SELECT id FROM appointments WHERE id != ? AND appointment_date = ? AND time_slot = ? AND consultation_type = ? AND status NOT IN ('cancelled', 'rejected')",
+          [id, nextDate, nextSlot, existing.consultation_type]
+        );
+        if (conflict) {
+          res.status(409).json({ error: 'Target date/time slot already has an active appointment.' });
+          return;
+        }
+      }
+
+      let roomCode = String(existing.video_room_code || '');
+      let patientToken = String(existing.video_patient_token || '');
+      let videoRoomStatus = d.videoRoomStatus || String(existing.video_room_status || 'not_applicable');
+
+      if (existing.consultation_type === 'online_video') {
+        if (d.createVideoRoom || (nextStatus === 'confirmed' && !roomCode)) {
+          if (!roomCode) roomCode = generateRoomCode();
+          if (!patientToken) patientToken = generateSecretToken();
+          if (!d.videoRoomStatus) videoRoomStatus = 'ready';
+        } else if (nextStatus === 'confirmed' && videoRoomStatus === 'pending_approval' && !d.videoRoomStatus) {
+          videoRoomStatus = 'ready';
+        } else if ((nextStatus === 'cancelled' || nextStatus === 'rejected') && !d.videoRoomStatus) {
+          videoRoomStatus = 'revoked';
+        }
+      }
+
+      const now = new Date().toISOString();
+      await db.run(
+        `UPDATE appointments
+         SET status = ?, appointment_date = ?, time_slot = ?, notes = ?, video_room_code = ?, video_patient_token = ?, video_room_status = ?, updated_at = ?
+         WHERE id = ?`,
+        [nextStatus, nextDate, nextSlot, nextNotes, roomCode, patientToken, videoRoomStatus, now, id]
+      );
+
+      const updated = await db.get<Record<string, unknown>>('SELECT * FROM appointments WHERE id = ?', [id]);
+      res.json({
+        appointment: updated
+          ? {
+              id: updated.id,
+              bookingRef: updated.booking_ref,
+              consultationType: updated.consultation_type,
+              appointmentDate: updated.appointment_date,
+              timeSlot: updated.time_slot,
+              patientName: updated.patient_name,
+              patientPhone: updated.patient_phone,
+              patientEmail: updated.patient_email,
+              patientAge: updated.patient_age,
+              patientGender: updated.patient_gender,
+              reason: updated.reason,
+              visitType: updated.visit_type,
+              status: updated.status,
+              notes: updated.notes,
+              videoRoomCode: updated.video_room_code,
+              videoPatientToken: updated.video_patient_token,
+              videoRoomStatus: updated.video_room_status,
+            }
+          : null,
+      });
+    } catch {
+      res.status(500).json({ error: 'Failed to update appointment.' });
+    }
+  });
+
+  // Availability management
+  app.get('/api/admin/availability', requireAdmin, async (_req, res) => {
+    try {
+      const settings = await db.all<Record<string, unknown>>('SELECT * FROM availability_settings');
+      const blockedDates = await db.all<Record<string, unknown>>('SELECT * FROM blocked_dates ORDER BY date ASC');
+      const blockedSlots = await db.all<Record<string, unknown>>('SELECT * FROM blocked_slots ORDER BY date ASC, time_slot ASC');
+      res.json({
+        settings: settings.map((s) => ({
+          mode: s.mode,
+          enabledDays: JSON.parse(String(s.enabled_days_json)),
+          startTime: s.start_time,
+          endTime: s.end_time,
+          slotDurationMinutes: s.slot_duration_minutes,
+        })),
+        blockedDates,
+        blockedSlots,
+      });
+    } catch {
+      res.status(500).json({ error: 'Failed to fetch availability settings.' });
+    }
+  });
+
+  app.put('/api/admin/availability', requireAdmin, async (req, res) => {
+    try {
+      const schema = z.object({
+        mode: z.enum(['in_person', 'online_video']),
+        enabledDays: z.array(z.number().int().min(0).max(6)),
+        startTime: z.string().regex(/^\d{2}:\d{2}$/),
+        endTime: z.string().regex(/^\d{2}:\d{2}$/),
+        slotDurationMinutes: z.coerce.number().int().min(10).max(90),
+      });
+      const parsed = schema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: 'Invalid schedule configuration.' });
+        return;
+      }
+
+      const d = parsed.data;
+      const now = new Date().toISOString();
+      await db.run(
+        `UPDATE availability_settings
+         SET enabled_days_json = ?, start_time = ?, end_time = ?, slot_duration_minutes = ?, updated_at = ?
+         WHERE mode = ?`,
+        [JSON.stringify(d.enabledDays), d.startTime, d.endTime, d.slotDurationMinutes, now, d.mode]
+      );
+      res.json({ ok: true });
+    } catch {
+      res.status(500).json({ error: 'Failed to save schedule settings.' });
+    }
+  });
+
+  app.post('/api/admin/blocked-dates', requireAdmin, async (req, res) => {
+    try {
+      const schema = z.object({
+        date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+        mode: z.enum(['in_person', 'online_video', 'all']),
+        reason: z.string().max(200).optional(),
+      });
+      const parsed = schema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: 'Invalid blocked date input.' });
+        return;
+      }
+      const d = parsed.data;
+      const existing = await db.get<{ id: number }>(
+        'SELECT id FROM blocked_dates WHERE date = ? AND mode = ?',
+        [d.date, d.mode]
+      );
+      if (!existing) {
+        await db.run(
+          'INSERT INTO blocked_dates (date, mode, reason, created_at) VALUES (?, ?, ?, ?)',
+          [d.date, d.mode, d.reason || 'Unavailable', new Date().toISOString()]
+        );
+      }
+      res.status(201).json({ ok: true });
+    } catch {
+      res.status(500).json({ error: 'Failed to block date.' });
+    }
+  });
+
+  app.delete('/api/admin/blocked-dates/:id', requireAdmin, async (req, res) => {
+    try {
+      await db.run('DELETE FROM blocked_dates WHERE id = ?', [Number(req.params.id)]);
+      res.json({ ok: true });
+    } catch {
+      res.status(500).json({ error: 'Failed to remove blocked date.' });
+    }
+  });
+
+  app.post('/api/admin/blocked-slots', requireAdmin, async (req, res) => {
+    try {
+      const schema = z.object({
+        date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+        timeSlot: z.string().regex(/^\d{2}:\d{2}$/),
+        mode: z.enum(['in_person', 'online_video', 'all']),
+        reason: z.string().max(200).optional(),
+      });
+      const parsed = schema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: 'Invalid blocked slot input.' });
+        return;
+      }
+      const d = parsed.data;
+      const existing = await db.get<{ id: number }>(
+        'SELECT id FROM blocked_slots WHERE date = ? AND time_slot = ? AND mode = ?',
+        [d.date, d.timeSlot, d.mode]
+      );
+      if (!existing) {
+        await db.run(
+          'INSERT INTO blocked_slots (date, time_slot, mode, reason, created_at) VALUES (?, ?, ?, ?, ?)',
+          [d.date, d.timeSlot, d.mode, d.reason || 'Blocked by doctor', new Date().toISOString()]
+        );
+      }
+      res.status(201).json({ ok: true });
+    } catch {
+      res.status(500).json({ error: 'Failed to block time slot.' });
+    }
+  });
+
+  app.delete('/api/admin/blocked-slots/:id', requireAdmin, async (req, res) => {
+    try {
+      await db.run('DELETE FROM blocked_slots WHERE id = ?', [Number(req.params.id)]);
+      res.json({ ok: true });
+    } catch {
+      res.status(500).json({ error: 'Failed to unblock slot.' });
+    }
+  });
+
+  // Content management (Site Config & Health Articles)
+  app.put('/api/admin/config', requireAdmin, async (req, res) => {
+    try {
+      const { config } = req.body as { config: Record<string, unknown> };
+      if (!config || typeof config !== 'object') {
+        res.status(400).json({ error: 'Invalid configuration object.' });
+        return;
+      }
+      const now = new Date().toISOString();
+      await db.run(
+        'UPDATE site_config SET value_json = ?, updated_at = ? WHERE key = ?',
+        [JSON.stringify(config), now, 'main']
+      );
+      res.json({ ok: true, config });
+    } catch {
+      res.status(500).json({ error: 'Failed to update site configuration.' });
+    }
+  });
+
+  app.get('/api/admin/articles', requireAdmin, async (_req, res) => {
+    try {
+      const rows = await db.all<Record<string, unknown>>('SELECT * FROM health_articles ORDER BY id DESC');
+      res.json({
+        articles: rows.map((a) => ({
+          id: a.id,
+          slug: a.slug,
+          title: a.title,
+          category: a.category,
+          summary: a.summary,
+          content: a.content,
+          imageUrl: a.image_url,
+          readTime: a.read_time,
+          featured: Boolean(a.featured),
+          published: Boolean(a.published),
+          reviewStatus: a.review_status,
+        })),
+      });
+    } catch {
+      res.status(500).json({ error: 'Failed to load articles.' });
+    }
+  });
+
+  app.post('/api/admin/articles', requireAdmin, async (req, res) => {
+    try {
+      const schema = z.object({
+        title: z.string().trim().min(3),
+        category: z.string().trim().min(2),
+        summary: z.string().trim().min(10),
+        content: z.string().trim().min(20),
+        imageUrl: z.string().trim().min(1),
+        readTime: z.string().trim().default('4 min read'),
+        featured: z.boolean().default(false),
+        published: z.boolean().default(true),
+        reviewStatus: z.string().trim().default('Educational Resource — General Awareness'),
+      });
+      const parsed = schema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: 'Invalid article fields.' });
+        return;
+      }
+      const d = parsed.data;
+      const baseSlug = d.title
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-|-$/g, '');
+      const slug = `${baseSlug}-${crypto.randomBytes(2).toString('hex')}`;
+      const now = new Date().toISOString();
+
+      await db.run(
+        `INSERT INTO health_articles
+         (slug, title, category, summary, content, image_url, read_time, featured, published, review_status, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          slug,
+          d.title,
+          d.category,
+          d.summary,
+          d.content,
+          d.imageUrl,
+          d.readTime,
+          d.featured ? 1 : 0,
+          d.published ? 1 : 0,
+          d.reviewStatus,
+          now,
+          now,
+        ]
+      );
+      res.status(201).json({ ok: true, slug });
+    } catch {
+      res.status(500).json({ error: 'Failed to create article.' });
+    }
+  });
+
+  app.put('/api/admin/articles/:id', requireAdmin, async (req, res) => {
+    try {
+      const id = Number(req.params.id);
+      const schema = z.object({
+        title: z.string().trim().min(3),
+        category: z.string().trim().min(2),
+        summary: z.string().trim().min(10),
+        content: z.string().trim().min(20),
+        imageUrl: z.string().trim().min(1),
+        readTime: z.string().trim(),
+        featured: z.boolean(),
+        published: z.boolean(),
+        reviewStatus: z.string().trim(),
+      });
+      const parsed = schema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: 'Invalid article update.' });
+        return;
+      }
+      const d = parsed.data;
+      await db.run(
+        `UPDATE health_articles
+         SET title = ?, category = ?, summary = ?, content = ?, image_url = ?, read_time = ?, featured = ?, published = ?, review_status = ?, updated_at = ?
+         WHERE id = ?`,
+        [
+          d.title,
+          d.category,
+          d.summary,
+          d.content,
+          d.imageUrl,
+          d.readTime,
+          d.featured ? 1 : 0,
+          d.published ? 1 : 0,
+          d.reviewStatus,
+          new Date().toISOString(),
+          id,
+        ]
+      );
+      res.json({ ok: true });
+    } catch {
+      res.status(500).json({ error: 'Failed to update article.' });
+    }
+  });
+
+  app.delete('/api/admin/articles/:id', requireAdmin, async (req, res) => {
+    try {
+      await db.run('DELETE FROM health_articles WHERE id = ?', [Number(req.params.id)]);
+      res.json({ ok: true });
+    } catch {
+      res.status(500).json({ error: 'Failed to delete article.' });
+    }
+  });
+
+  app.get('/api/admin/messages', requireAdmin, async (_req, res) => {
+    try {
+      const rows = await db.all<Record<string, unknown>>('SELECT * FROM contact_messages ORDER BY id DESC');
+      res.json({ messages: rows });
+    } catch {
+      res.status(500).json({ error: 'Failed to fetch contact messages.' });
+    }
+  });
+
+  app.patch('/api/admin/messages/:id', requireAdmin, async (req, res) => {
+    try {
+      const status = req.body?.status === 'read' ? 'read' : 'unread';
+      await db.run('UPDATE contact_messages SET status = ? WHERE id = ?', [status, Number(req.params.id)]);
+      res.json({ ok: true });
+    } catch {
+      res.status(500).json({ error: 'Failed to update message status.' });
+    }
+  });
+
+  // Production static serving (if dist exists)
+  const distDir = path.resolve(process.cwd(), 'dist');
+  if (fs.existsSync(distDir)) {
+    app.use(express.static(distDir));
+    app.get('*', (req, res, next) => {
+      if (req.path.startsWith('/api') || req.path.startsWith('/ws')) {
+        next();
+        return;
+      }
+      res.sendFile(path.join(distDir, 'index.html'));
+    });
+  }
+
+  const server = http.createServer(app);
+  attachVideoSignaling(server, db);
+
+  server.listen(PORT, () => {
+    console.log(`Dr. Kanugula Sudheer API & Signaling server listening on http://localhost:${PORT}`);
+  });
+}
+
+main().catch((err) => {
+  console.error('Fatal server startup error:', err);
+  process.exit(1);
+});

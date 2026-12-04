@@ -1,0 +1,63 @@
+@import "tailwindcss";
+
+@theme {
+  --color-primary: #123C3A;
+  --color-secondary: #1C7770;
+  --color-accent: #B9E4D8;
+  --color-bg: #F8FAF9;
+  --color-surface: #FFFFFF;
+  --color-text: #172B2A;
+  --color-muted: #71817E;
+
+  --font-heading: "Manrope", system-ui, -apple-system, sans-serif;
+  --font-body: "DM Sans", system-ui, -apple-system, sans-serif;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-body);
+    color: var(--color-text);
+    background-color: var(--color-bg);
+    scroll-behavior: smooth;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  h1, h2, h3, h4, h5, h6 {
+    font-family: var(--font-heading);
+    letter-spacing: -0.02em;
+    color: var(--color-primary);
+  }
+}
+
+/* Editorial subtle utilities */
+.shadow-editorial {
+  box-shadow: 0 20px 50px -20px rgba(18, 60, 58, 0.12), 0 4px 16px -4px rgba(18, 60, 58, 0.05);
+}
+
+.shadow-soft {
+  box-shadow: 0 10px 30px -12px rgba(18, 60, 58, 0.09);
+}
+
+.hairline-border {
+  border: 1px solid rgba(18, 60, 58, 0.1);
+}
+
+/* Custom scrollbar for admin & long lists */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #F1F5F4;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #C4D4D0;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #1C7770;
+}
