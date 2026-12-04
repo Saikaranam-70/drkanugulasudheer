@@ -3,7 +3,7 @@ services:
     name: dr-kanugula-sudheer-platform
     runtime: node
     plan: free
-    buildCommand: npm install && npm run build
+    buildCommand: npm install --include=dev && npm run build
     startCommand: node dist-server/index.js
     healthCheckPath: /api/health
     envVars:
