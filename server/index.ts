@@ -42,6 +42,7 @@ async function main() {
   await seedDatabase(db);
 
   const app = express();
+  app.set('trust proxy', 1);
   app.use(
     helmet({
       contentSecurityPolicy: false,

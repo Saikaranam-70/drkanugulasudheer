@@ -13,6 +13,7 @@ import {
 } from '../types';
 
 const ADMIN_TOKEN_KEY = 'ks_admin_jwt';
+const API_BASE = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '');
 
 export function getStoredAdminToken(): string | null {
   return localStorage.getItem(ADMIN_TOKEN_KEY);
@@ -36,17 +37,18 @@ async function request<T>(url: string, options: RequestInit = {}): Promise<T> {
     headers.set('Authorization', `Bearer ${token}`);
   }
 
-  const response = await fetch(url, {
-    ...options,
-    headers,
-    credentials: 'include',
-  });
+    const targetUrl = url.startsWith('http') ? url : `${API_BASE}${url}`;
+    const response = await fetch(targetUrl, {
+      ...options,
+      headers,
+      credentials: 'include',
+    });
 
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    throw new Error((data as { error?: string }).error || `Request failed (${response.status})`);
-  }
-  return data as T;
+    const data = await response.json().catch(() => ({}));
+    if(!response.ok) {
+      throw new Error((data as { error?: string }).error || `Request failed (${response.status})`);
+}
+return data as T;
 }
 
 export const api = {

@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: dr-kanugula-sudheer-platform
+    runtime: node
+    plan: free
+    buildCommand: npm install && npm run build
+    startCommand: node dist-server/index.js
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: ADMIN_USERNAME
+        value: dr.sudheer
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: DATABASE_URL
+        fromDatabase:
+          name: dr-sudheer-db
+          property: connectionString
+
+databases:
+  - name: dr-sudheer-db
+    plan: free
