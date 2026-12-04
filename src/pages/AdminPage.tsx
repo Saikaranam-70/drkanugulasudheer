@@ -35,7 +35,7 @@ export const AdminPage: React.FC = () => {
   const [adminUser, setAdminUser] = useState<{ username: string; role: string } | null>(null);
 
   const [username, setUsername] = useState('dr.sudheer');
-  const [password, setPassword] = useState('ChangeMe@2026!');
+  const [password, setPassword] = useState('kolors123');
   const [showPassword, setShowPassword] = useState(false);
   const [loginError, setLoginError] = useState<string | null>(null);
   const [loggingIn, setLoggingIn] = useState(false);
@@ -208,7 +208,7 @@ export const AdminPage: React.FC = () => {
                   type="button"
                   onClick={() => {
                     setUsername('dr.sudheer');
-                    setPassword('ChangeMe@2026!');
+                    setPassword('kolors123');
                   }}
                   className="font-semibold text-[#1C7770] hover:underline"
                 >
@@ -226,7 +226,7 @@ export const AdminPage: React.FC = () => {
                   <span className="text-[10px] uppercase tracking-wider text-slate-400 block">
                     Password
                   </span>
-                  <code className="font-mono font-semibold text-[#123C3A]">ChangeMe@2026!</code>
+                  <code className="font-mono font-semibold text-[#123C3A]">kolors123</code>
                 </div>
               </div>
               <p className="text-[11px] text-slate-500">
@@ -293,8 +293,8 @@ export const AdminPage: React.FC = () => {
                     type="button"
                     onClick={() => setActiveTab(tab.id)}
                     className={`flex items-center justify-between gap-2.5 rounded-xl px-3.5 py-2.5 text-xs font-semibold whitespace-nowrap transition-colors ${active
-                        ? 'bg-[#1C7770] text-white'
-                        : 'text-white/75 hover:bg-white/10 hover:text-white'
+                      ? 'bg-[#1C7770] text-white'
+                      : 'text-white/75 hover:bg-white/10 hover:text-white'
                       }`}
                   >
                     <span className="flex items-center gap-2.5">
@@ -423,8 +423,8 @@ export const AdminPage: React.FC = () => {
                         <span className="font-semibold text-slate-900">{msg.name}</span>
                         <span
                           className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${msg.status === 'unread'
-                              ? 'bg-amber-100 text-amber-800'
-                              : 'bg-slate-100 text-slate-600'
+                            ? 'bg-amber-100 text-amber-800'
+                            : 'bg-slate-100 text-slate-600'
                             }`}
                         >
                           {msg.status}

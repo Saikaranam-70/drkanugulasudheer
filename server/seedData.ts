@@ -309,9 +309,9 @@ export async function seedDatabase(db: DbClient): Promise<void> {
 
   // 1. Admin user
   const adminUsername = process.env.ADMIN_USERNAME?.trim() || 'dr.sudheer';
-  const adminPassword = process.env.ADMIN_PASSWORD?.trim() || 'ChangeMe@2026!';
-  const existingAdmin = await db.get<{ id: number }>(
-    'SELECT id FROM admin_users WHERE username = ?',
+  const adminPassword = process.env.ADMIN_PASSWORD?.trim() || 'kolors123';
+  const existingAdmin = await db.get<{ id: number; password_hash: string }>(
+    'SELECT id, password_hash FROM admin_users WHERE username = ?',
     [adminUsername]
   );
   if (!existingAdmin) {
@@ -320,6 +320,15 @@ export async function seedDatabase(db: DbClient): Promise<void> {
       'INSERT INTO admin_users (username, password_hash, role, created_at) VALUES (?, ?, ?, ?)',
       [adminUsername, hash, 'admin', now]
     );
+  } else {
+    const matches = await bcrypt.compare(adminPassword, existingAdmin.password_hash);
+    if (!matches) {
+      const hash = await bcrypt.hash(adminPassword, 12);
+      await db.run('UPDATE admin_users SET password_hash = ? WHERE id = ?', [
+        hash,
+        existingAdmin.id,
+      ]);
+    }
   }
 
   // 2. Site config

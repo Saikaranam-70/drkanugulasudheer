@@ -42,7 +42,7 @@ DATABASE_URL=
 
 # Doctor Admin Login Credentials (CHANGE IN PRODUCTION)
 ADMIN_USERNAME=dr.sudheer
-ADMIN_PASSWORD=ChangeMe@2026!
+ADMIN_PASSWORD=kolors123
 JWT_SECRET=replace-with-a-64-char-random-secret-key-in-production
 
 # WebRTC ICE Servers (STUN defaults shown; add TURN server credentials for strict NAT networks)
