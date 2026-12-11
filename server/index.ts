@@ -9,7 +9,16 @@ import cors from 'cors';
 import express from 'express';
 import helmet from 'helmet';
 import { z } from 'zod';
-import { AuthenticatedRequest, requireAdmin, signAdminToken, verifyAdminToken } from './auth.js';
+import {
+  AuthenticatedRequest,
+  requireAdmin,
+  requirePatient,
+  signAdminToken,
+  signOnboardingToken,
+  signPatientToken,
+  verifyAdminToken,
+  verifyOnboardingToken,
+} from './auth.js';
 import {
   ConsultationMode,
   getAvailabilityForDate,
@@ -17,6 +26,7 @@ import {
   getTodayIST,
 } from './availability.js';
 import { createDatabase, initSchema } from './db.js';
+import { sendPatientOtpEmail } from './mailer.js';
 import { seedDatabase } from './seedData.js';
 import { attachVideoSignaling } from './signaling.js';
 
@@ -543,6 +553,411 @@ async function main() {
   });
 
   // ==========================================
+  // PATIENT EMAIL + OTP AUTH & MOBILE APP APIS
+  // ==========================================
+  app.post('/api/patient/auth/request-otp', async (req, res) => {
+    try {
+      const schema = z.object({
+        email: z.string().trim().email('Please enter a valid email address.'),
+      });
+      const parsed = schema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: parsed.error.issues[0]?.message || 'Valid email is required.' });
+        return;
+      }
+
+      const email = parsed.data.email.toLowerCase();
+      const otp = String(crypto.randomInt(100000, 1000000));
+      const otpHash = await bcrypt.hash(otp, 10);
+      const now = new Date().toISOString();
+      const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
+
+      await db.run('UPDATE email_otps SET used = 1 WHERE email = ? AND used = 0', [email]);
+      await db.run(
+        'INSERT INTO email_otps (email, otp_hash, expires_at, attempts, used, created_at) VALUES (?, ?, ?, 0, 0, ?)',
+        [email, otpHash, expiresAt, now]
+      );
+
+      const delivery = await sendPatientOtpEmail(email, otp);
+
+      res.json({
+        ok: true,
+        email,
+        deliveredVia: delivery.deliveredVia,
+        devOtp: delivery.devOtp,
+        message:
+          delivery.deliveredVia === 'email_api'
+            ? 'Verification code sent to your email.'
+            : 'Verification code generated (demo mode).',
+      });
+    } catch {
+      res.status(500).json({ error: 'Unable to send verification code right now.' });
+    }
+  });
+
+  app.post('/api/patient/auth/verify-otp', async (req, res) => {
+    try {
+      const schema = z.object({
+        email: z.string().trim().email(),
+        otp: z.string().trim().regex(/^\d{6}$/, 'Enter the 6-digit verification code.'),
+      });
+      const parsed = schema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid verification input.' });
+        return;
+      }
+
+      const email = parsed.data.email.toLowerCase();
+      const otpRecord = await db.get<{
+        id: number;
+        otp_hash: string;
+        expires_at: string;
+        attempts: number;
+      }>(
+        'SELECT id, otp_hash, expires_at, attempts FROM email_otps WHERE email = ? AND used = 0 ORDER BY id DESC LIMIT 1',
+        [email]
+      );
+
+      if (!otpRecord) {
+        res.status(400).json({ error: 'No active verification code found. Request a new code.' });
+        return;
+      }
+
+      if (new Date(otpRecord.expires_at).getTime() < Date.now()) {
+        await db.run('UPDATE email_otps SET used = 1 WHERE id = ?', [otpRecord.id]);
+        res.status(400).json({ error: 'Verification code has expired. Please request a new one.' });
+        return;
+      }
+
+      if (otpRecord.attempts >= 5) {
+        await db.run('UPDATE email_otps SET used = 1 WHERE id = ?', [otpRecord.id]);
+        res.status(429).json({ error: 'Too many incorrect attempts. Please request a new code.' });
+        return;
+      }
+
+      const valid = await bcrypt.compare(parsed.data.otp, otpRecord.otp_hash);
+      if (!valid) {
+        await db.run('UPDATE email_otps SET attempts = attempts + 1 WHERE id = ?', [otpRecord.id]);
+        res.status(401).json({ error: 'Incorrect verification code. Please check and try again.' });
+        return;
+      }
+
+      await db.run('UPDATE email_otps SET used = 1 WHERE id = ?', [otpRecord.id]);
+
+      const existingPatient = await db.get<Record<string, unknown>>(
+        'SELECT * FROM patients WHERE email = ?',
+        [email]
+      );
+
+      if (existingPatient) {
+        const token = signPatientToken({
+          sub: Number(existingPatient.id),
+          email,
+          role: 'patient',
+        });
+        res.json({
+          isNewUser: false,
+          token,
+          patient: {
+            id: existingPatient.id,
+            email: existingPatient.email,
+            fullName: existingPatient.full_name,
+            phone: existingPatient.phone,
+            age: existingPatient.age,
+            gender: existingPatient.gender,
+            bloodGroup: existingPatient.blood_group,
+            city: existingPatient.city,
+          },
+        });
+        return;
+      }
+
+      const onboardingToken = signOnboardingToken(email);
+      res.json({
+        isNewUser: true,
+        email,
+        onboardingToken,
+      });
+    } catch {
+      res.status(500).json({ error: 'Failed to verify code.' });
+    }
+  });
+
+  app.post('/api/patient/auth/complete-profile', async (req, res) => {
+    try {
+      const authHeader = req.headers.authorization;
+      const bearer = authHeader?.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+      const onboarding = bearer ? verifyOnboardingToken(bearer) : null;
+      if (!onboarding) {
+        res.status(401).json({ error: 'Onboarding session expired. Please verify your email again.' });
+        return;
+      }
+
+      const schema = z.object({
+        fullName: z.string().trim().min(2).max(100),
+        phone: z.string().trim().regex(/^[0-9+\-\s]{10,15}$/, 'Enter a valid 10-digit mobile number'),
+        age: z.coerce.number().int().min(0).max(120),
+        gender: z.enum(['Male', 'Female', 'Other', 'Prefer not to say']),
+        bloodGroup: z.string().trim().max(10).optional().or(z.literal('')),
+        city: z.string().trim().max(80).optional().or(z.literal('')),
+      });
+
+      const parsed = schema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid personal details.' });
+        return;
+      }
+
+      const d = parsed.data;
+      const now = new Date().toISOString();
+      const existing = await db.get<Record<string, unknown>>(
+        'SELECT * FROM patients WHERE email = ?',
+        [onboarding.email]
+      );
+
+      if (!existing) {
+        await db.run(
+          `INSERT INTO patients (email, full_name, phone, age, gender, blood_group, city, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            onboarding.email,
+            d.fullName,
+            d.phone,
+            d.age,
+            d.gender,
+            d.bloodGroup || '',
+            d.city || '',
+            now,
+            now,
+          ]
+        );
+      }
+
+      const patientRow = await db.get<Record<string, unknown>>(
+        'SELECT * FROM patients WHERE email = ?',
+        [onboarding.email]
+      );
+      if (!patientRow) {
+        res.status(500).json({ error: 'Unable to save patient profile.' });
+        return;
+      }
+
+      const token = signPatientToken({
+        sub: Number(patientRow.id),
+        email: onboarding.email,
+        role: 'patient',
+      });
+
+      res.status(201).json({
+        token,
+        patient: {
+          id: patientRow.id,
+          email: patientRow.email,
+          fullName: patientRow.full_name,
+          phone: patientRow.phone,
+          age: patientRow.age,
+          gender: patientRow.gender,
+          bloodGroup: patientRow.blood_group,
+          city: patientRow.city,
+        },
+      });
+    } catch {
+      res.status(500).json({ error: 'Failed to complete registration.' });
+    }
+  });
+
+  app.get('/api/patient/me', requirePatient, async (req: AuthenticatedRequest, res) => {
+    try {
+      const row = await db.get<Record<string, unknown>>('SELECT * FROM patients WHERE id = ?', [
+        req.patient!.sub,
+      ]);
+      if (!row) {
+        res.status(404).json({ error: 'Patient account not found.' });
+        return;
+      }
+      res.json({
+        patient: {
+          id: row.id,
+          email: row.email,
+          fullName: row.full_name,
+          phone: row.phone,
+          age: row.age,
+          gender: row.gender,
+          bloodGroup: row.blood_group,
+          city: row.city,
+        },
+      });
+    } catch {
+      res.status(500).json({ error: 'Failed to fetch patient profile.' });
+    }
+  });
+
+  app.put('/api/patient/me', requirePatient, async (req: AuthenticatedRequest, res) => {
+    try {
+      const schema = z.object({
+        fullName: z.string().trim().min(2).max(100),
+        phone: z.string().trim().regex(/^[0-9+\-\s]{10,15}$/, 'Enter a valid mobile number'),
+        age: z.coerce.number().int().min(0).max(120),
+        gender: z.enum(['Male', 'Female', 'Other', 'Prefer not to say']),
+        bloodGroup: z.string().trim().max(10).optional().or(z.literal('')),
+        city: z.string().trim().max(80).optional().or(z.literal('')),
+      });
+      const parsed = schema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid profile fields.' });
+        return;
+      }
+      const d = parsed.data;
+      await db.run(
+        `UPDATE patients SET full_name = ?, phone = ?, age = ?, gender = ?, blood_group = ?, city = ?, updated_at = ?
+         WHERE id = ?`,
+        [
+          d.fullName,
+          d.phone,
+          d.age,
+          d.gender,
+          d.bloodGroup || '',
+          d.city || '',
+          new Date().toISOString(),
+          req.patient!.sub,
+        ]
+      );
+      const updated = await db.get<Record<string, unknown>>('SELECT * FROM patients WHERE id = ?', [
+        req.patient!.sub,
+      ]);
+      res.json({
+        patient: updated
+          ? {
+              id: updated.id,
+              email: updated.email,
+              fullName: updated.full_name,
+              phone: updated.phone,
+              age: updated.age,
+              gender: updated.gender,
+              bloodGroup: updated.blood_group,
+              city: updated.city,
+            }
+          : null,
+      });
+    } catch {
+      res.status(500).json({ error: 'Failed to update profile.' });
+    }
+  });
+
+  app.delete('/api/patient/me', requirePatient, async (req: AuthenticatedRequest, res) => {
+    try {
+      const row = await db.get<{ id: number; email: string }>('SELECT id, email FROM patients WHERE id = ?', [
+        req.patient!.sub,
+      ]);
+      if (!row) {
+        res.status(404).json({ error: 'Patient account not found.' });
+        return;
+      }
+      await db.run('DELETE FROM email_otps WHERE email = ?', [row.email]);
+      await db.run('DELETE FROM patients WHERE id = ?', [row.id]);
+      res.json({ ok: true, message: 'Patient account and personal profile deleted.' });
+    } catch {
+      res.status(500).json({ error: 'Failed to delete patient account.' });
+    }
+  });
+
+  app.get('/api/patient/appointments', requirePatient, async (req: AuthenticatedRequest, res) => {
+    try {
+      const patient = await db.get<{ email: string; phone: string }>(
+        'SELECT email, phone FROM patients WHERE id = ?',
+        [req.patient!.sub]
+      );
+      if (!patient) {
+        res.status(404).json({ error: 'Patient account not found.' });
+        return;
+      }
+
+      const normPhone = patient.phone.replace(/\D/g, '').slice(-10);
+      const all = await db.all<Record<string, unknown>>(
+        'SELECT * FROM appointments ORDER BY appointment_date DESC, time_slot DESC, id DESC'
+      );
+
+      const mine = all.filter((row) => {
+        const rowEmail = String(row.patient_email || '').trim().toLowerCase();
+        const rowPhone = String(row.patient_phone || '').replace(/\D/g, '').slice(-10);
+        return (rowEmail && rowEmail === patient.email.toLowerCase()) || (normPhone && rowPhone === normPhone);
+      });
+
+      res.json({
+        appointments: mine.map((r) => {
+          const canJoinVideo =
+            r.consultation_type === 'online_video' &&
+            r.status === 'confirmed' &&
+            (r.video_room_status === 'ready' || r.video_room_status === 'live');
+          return {
+            bookingRef: r.booking_ref,
+            consultationType: r.consultation_type,
+            appointmentDate: r.appointment_date,
+            timeSlot: r.time_slot,
+            patientName: r.patient_name,
+            patientPhone: r.patient_phone,
+            patientEmail: r.patient_email,
+            patientAge: r.patient_age,
+            patientGender: r.patient_gender,
+            reason: r.reason,
+            visitType: r.visit_type,
+            status: r.status,
+            videoRoomStatus: r.video_room_status,
+            videoRoomCode: canJoinVideo ? r.video_room_code : undefined,
+            videoPatientToken: canJoinVideo ? r.video_patient_token : undefined,
+            createdAt: r.created_at,
+          };
+        }),
+      });
+    } catch {
+      res.status(500).json({ error: 'Failed to load your appointments.' });
+    }
+  });
+
+  app.patch('/api/patient/appointments/:bookingRef/cancel', requirePatient, async (req: AuthenticatedRequest, res) => {
+    try {
+      const ref = String(req.params.bookingRef || '').trim().toUpperCase();
+      const patient = await db.get<{ email: string; phone: string }>(
+        'SELECT email, phone FROM patients WHERE id = ?',
+        [req.patient!.sub]
+      );
+      const appt = await db.get<Record<string, unknown>>(
+        'SELECT * FROM appointments WHERE booking_ref = ?',
+        [ref]
+      );
+      if (!patient || !appt) {
+        res.status(404).json({ error: 'Appointment not found.' });
+        return;
+      }
+
+      const normPatientPhone = patient.phone.replace(/\D/g, '').slice(-10);
+      const normApptPhone = String(appt.patient_phone || '').replace(/\D/g, '').slice(-10);
+      const owns =
+        String(appt.patient_email || '').toLowerCase() === patient.email.toLowerCase() ||
+        (normPatientPhone && normPatientPhone === normApptPhone);
+
+      if (!owns) {
+        res.status(403).json({ error: 'Not authorized to cancel this booking.' });
+        return;
+      }
+
+      if (appt.status === 'completed' || appt.status === 'cancelled' || appt.status === 'rejected') {
+        res.status(400).json({ error: `Cannot cancel an appointment that is already ${appt.status}.` });
+        return;
+      }
+
+      await db.run(
+        'UPDATE appointments SET status = ?, video_room_status = ?, updated_at = ? WHERE id = ?',
+        ['cancelled', appt.consultation_type === 'online_video' ? 'revoked' : 'not_applicable', new Date().toISOString(), appt.id]
+      );
+
+      res.json({ ok: true, status: 'cancelled' });
+    } catch {
+      res.status(500).json({ error: 'Failed to cancel appointment.' });
+    }
+  });
+
+  // ==========================================
   // ADMIN AUTHENTICATION
   // ==========================================
   app.post('/api/admin/login', async (req, res) => {
@@ -602,6 +1017,29 @@ async function main() {
   // ==========================================
   // PROTECTED ADMIN DASHBOARD APIS
   // ==========================================
+  app.get('/api/admin/patients', requireAdmin, async (_req, res) => {
+    try {
+      const rows = await db.all<Record<string, unknown>>(
+        'SELECT * FROM patients ORDER BY id DESC'
+      );
+      res.json({
+        patients: rows.map((r) => ({
+          id: r.id,
+          email: r.email,
+          fullName: r.full_name,
+          phone: r.phone,
+          age: r.age,
+          gender: r.gender,
+          bloodGroup: r.blood_group,
+          city: r.city,
+          createdAt: r.created_at,
+        })),
+      });
+    } catch {
+      res.status(500).json({ error: 'Failed to load registered patients.' });
+    }
+  });
+
   app.get('/api/admin/overview', requireAdmin, async (_req, res) => {
     try {
       const today = getTodayIST();

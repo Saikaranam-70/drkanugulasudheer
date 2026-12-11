@@ -16,6 +16,7 @@ import {
   Mail,
   Sliders,
   Sparkles,
+  Users,
   Video,
   XCircle,
 } from 'lucide-react';
@@ -26,9 +27,9 @@ import { AdminAvailabilityPanel } from '../components/admin/AdminAvailabilityPan
 import { AdminContentPanel } from '../components/admin/AdminContentPanel';
 import { AdminVideoPanel } from '../components/admin/AdminVideoPanel';
 import { api } from '../services/api';
-import { AdminOverviewStats, AppointmentRecord, ContactMessageRecord } from '../types';
+import { AdminOverviewStats, AppointmentRecord, ContactMessageRecord, RegisteredPatientRecord } from '../types';
 
-type AdminTab = 'overview' | 'appointments' | 'availability' | 'video' | 'content' | 'messages';
+type AdminTab = 'overview' | 'appointments' | 'patients' | 'availability' | 'video' | 'content' | 'messages';
 
 export const AdminPage: React.FC = () => {
   const [checkingAuth, setCheckingAuth] = useState(true);
@@ -51,6 +52,7 @@ export const AdminPage: React.FC = () => {
   });
   const [unreadMessages, setUnreadMessages] = useState(0);
   const [appointments, setAppointments] = useState<AppointmentRecord[]>([]);
+  const [patients, setPatients] = useState<RegisteredPatientRecord[]>([]);
   const [messages, setMessages] = useState<ContactMessageRecord[]>([]);
 
   const [search, setSearch] = useState('');
@@ -59,7 +61,7 @@ export const AdminPage: React.FC = () => {
   const [statusFilter, setStatusFilter] = useState('all');
 
   const fetchDashboardData = useCallback(async () => {
-    const [ov, appts, msgs] = await Promise.all([
+    const [ov, appts, msgs, pats] = await Promise.all([
       api.adminOverview(),
       api.adminAppointments({
         search,
@@ -68,11 +70,13 @@ export const AdminPage: React.FC = () => {
         status: statusFilter,
       }),
       api.adminGetMessages(),
+      api.adminGetPatients(),
     ]);
     setStats(ov.stats);
     setUnreadMessages(ov.unreadMessages);
     setAppointments(appts.appointments);
     setMessages(msgs.messages);
+    setPatients(pats.patients);
   }, [search, dateFilter, typeFilter, statusFilter]);
 
   useEffect(() => {
@@ -254,6 +258,12 @@ export const AdminPage: React.FC = () => {
       icon: <CalendarCheck className="h-4 w-4" />,
       badge: stats.pending || undefined,
     },
+    {
+      id: 'patients',
+      label: 'App Patients',
+      icon: <Users className="h-4 w-4" />,
+      badge: patients.length || undefined,
+    },
     { id: 'availability', label: 'Availability', icon: <Sliders className="h-4 w-4" /> },
     { id: 'video', label: 'Video Consultations', icon: <Video className="h-4 w-4" /> },
     { id: 'content', label: 'Website Content', icon: <FileEdit className="h-4 w-4" /> },
@@ -335,7 +345,9 @@ export const AdminPage: React.FC = () => {
                   ? 'Practice Overview'
                   : activeTab === 'video'
                     ? 'Video Consultation Rooms'
-                    : activeTab === 'content'
+                    : activeTab === 'patients'
+                      ? 'Registered Mobile App Patients'
+                      : activeTab === 'content'
                       ? 'Website Content Management'
                       : activeTab === 'messages'
                         ? 'Patient Contact Messages'
@@ -399,6 +411,65 @@ export const AdminPage: React.FC = () => {
               statusFilter={statusFilter}
               setStatusFilter={setStatusFilter}
             />
+          )}
+
+          {activeTab === 'patients' && (
+            <div className="rounded-2xl bg-white border border-slate-200 overflow-hidden">
+              <div className="p-5 border-b border-slate-100 flex items-center justify-between">
+                <div>
+                  <h2 className="font-heading text-base font-bold text-slate-900">
+                    Registered Patient Accounts
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    Patients registered via Email + OTP on the Native Android & iOS apps
+                  </p>
+                </div>
+                <span className="rounded-full bg-[#EDF5F3] px-3 py-1 text-xs font-bold text-[#123C3A]">
+                  {patients.length} total
+                </span>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse text-sm">
+                  <thead>
+                    <tr className="bg-slate-50 border-b border-slate-200 text-xs uppercase tracking-wider text-slate-500">
+                      <th className="py-3 px-4 font-semibold">Patient</th>
+                      <th className="py-3 px-4 font-semibold">Email & Phone</th>
+                      <th className="py-3 px-4 font-semibold">Age / Gender</th>
+                      <th className="py-3 px-4 font-semibold">Blood & City</th>
+                      <th className="py-3 px-4 font-semibold">Joined</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {patients.length === 0 ? (
+                      <tr>
+                        <td colSpan={5} className="py-10 text-center text-slate-500 text-sm">
+                          No patients registered via Email + OTP yet.
+                        </td>
+                      </tr>
+                    ) : (
+                      patients.map((p) => (
+                        <tr key={p.id} className="hover:bg-slate-50/70">
+                          <td className="py-3 px-4 font-semibold text-slate-900">{p.fullName}</td>
+                          <td className="py-3 px-4">
+                            <div className="text-slate-800">{p.email}</div>
+                            <div className="text-xs text-slate-500">{p.phone}</div>
+                          </td>
+                          <td className="py-3 px-4 text-slate-700">
+                            {p.age} yrs • {p.gender}
+                          </td>
+                          <td className="py-3 px-4 text-slate-700">
+                            {p.bloodGroup || '—'} • {p.city || '—'}
+                          </td>
+                          <td className="py-3 px-4 text-xs text-slate-500">
+                            {new Date(p.createdAt).toLocaleDateString()}
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
           )}
 
           {activeTab === 'availability' && <AdminAvailabilityPanel />}

@@ -145,3 +145,15 @@ export interface AdminOverviewStats {
   completed: number;
   cancelled: number;
 }
+
+export interface RegisteredPatientRecord {
+  id: number;
+  email: string;
+  fullName: string;
+  phone: string;
+  age: number;
+  gender: string;
+  bloodGroup: string;
+  city: string;
+  createdAt: string;
+}

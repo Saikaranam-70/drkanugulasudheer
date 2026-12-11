@@ -33,3 +33,17 @@ Thumbs.db
 .idea/
 *.swp
 *.swo
+
+# Native Android (Gradle / Android Studio)
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+*.jks
+*.keystore
+
+# Native iOS (Xcode)
+ios/DerivedData/
+ios/.build/
+*.xcuserstate
+xcuserdata/

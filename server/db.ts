@@ -169,5 +169,28 @@ export async function initSchema(db: DbClient): Promise<void> {
       status TEXT NOT NULL DEFAULT 'unread',
       created_at TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS patients (
+      id ${autoInc},
+      email TEXT NOT NULL UNIQUE,
+      full_name TEXT NOT NULL,
+      phone TEXT NOT NULL,
+      age INTEGER NOT NULL,
+      gender TEXT NOT NULL,
+      blood_group TEXT NOT NULL DEFAULT '',
+      city TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS email_otps (
+      id ${autoInc},
+      email TEXT NOT NULL,
+      otp_hash TEXT NOT NULL,
+      expires_at TEXT NOT NULL,
+      attempts INTEGER NOT NULL DEFAULT 0,
+      used INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL
+    );
   `);
 }

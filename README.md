@@ -80,6 +80,23 @@ In production, Express serves both `/api/*`, `/ws/video`, and the compiled Vite 
 
 ---
 
+## Native Mobile Apps (iOS & Android)
+
+### 1. Native Android (`android/` — Kotlin 2.1.0 + Jetpack Compose)
+- Open `android/` in **Android Studio**.
+- In `android/app/build.gradle.kts`, debug builds point to `http://10.0.2.2:4000` (Android Emulator → host `localhost:4000`); update release URLs to your deployed Render URL before building a release APK/AAB.
+- Features: Email + OTP login/registration (auto-logs in existing accounts, collects personal details for new accounts), live booking flow, upcoming/past visits, in-app WebRTC video consultation room, health articles, and profile management.
+
+### 2. Native iOS (`ios/` — Swift / SwiftUI)
+- On macOS, generate the Xcode project using [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`cd ios && xcodegen generate`) or create a new iOS App target in Xcode and add `ios/DrKanugulaSudheer/` sources, `Resources/doctor-profile.jpeg`, and `Info.plist`.
+- `DEBUG` builds connect to `http://localhost:4000` (iOS Simulator); `RELEASE` builds connect to your deployed Render HTTPS endpoint.
+
+### Email OTP Delivery
+- Configure `RESEND_API_KEY` and `EMAIL_FROM` in `.env` for live Email OTP delivery via Resend.
+- When `RESEND_API_KEY` is omitted in development, OTP codes print to the server console and return a `devOtp` hint for immediate testing.
+
+---
+
 ## Editable Doctor & Clinic Configuration
 
 By design, unverified fields (years of experience, hospital affiliations, medical registration number, consultation fees, exact clinic street address, and clinic hours) are **not invented**. Log into `/admin` -> **Website Content** to update them anytime; changes persist in the database and update the public site immediately.

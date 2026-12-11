@@ -8,6 +8,7 @@ import {
   ConsultationType,
   ContactMessageRecord,
   HealthArticle,
+  RegisteredPatientRecord,
   SiteConfig,
   SlotInfo,
 } from '../types';
@@ -235,6 +236,8 @@ export const api = {
     request<{ ok: boolean }>(`/api/admin/articles/${id}`, { method: 'DELETE' }),
 
   adminGetMessages: () => request<{ messages: ContactMessageRecord[] }>('/api/admin/messages'),
+
+  adminGetPatients: () => request<{ patients: RegisteredPatientRecord[] }>('/api/admin/patients'),
 
   adminUpdateMessageStatus: (id: number, status: 'read' | 'unread') =>
     request<{ ok: boolean }>(`/api/admin/messages/${id}`, {
