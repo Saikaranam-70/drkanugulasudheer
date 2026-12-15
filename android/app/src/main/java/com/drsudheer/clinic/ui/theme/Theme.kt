@@ -332,26 +332,59 @@ fun BrandMonogram(size: Dp = 44.dp, darkBackground: Boolean = true) {
             style = Stroke(width = w * 0.025f),
         )
 
-        val strokeWidth = w * 0.052f
-        val kPath = Path().apply {
-            moveTo(w * 0.28f, h * 0.31f)
-            lineTo(w * 0.28f, h * 0.69f)
-            moveTo(w * 0.28f, h * 0.50f)
-            lineTo(w * 0.45f, h * 0.31f)
-            moveTo(w * 0.34f, h * 0.44f)
-            lineTo(w * 0.47f, h * 0.69f)
+        val strokeWidth = w * 0.048f
+        val px: (Float) -> Float = { x -> w * (0.5f + ((x - 32.15f) / 64f) * 1.02f) }
+        val py: (Float) -> Float = { y -> h * (0.5f + ((y - 31.6f) / 64f) * 1.02f) }
+
+        val nineBowl = Path().apply {
+            moveTo(px(24.0f), py(26.5f))
+            cubicTo(px(24.0f), py(22.9f), px(21.3f), py(20.0f), px(18.0f), py(20.0f))
+            cubicTo(px(14.7f), py(20.0f), px(12.0f), py(22.9f), px(12.0f), py(26.5f))
+            cubicTo(px(12.0f), py(30.1f), px(14.7f), py(33.0f), px(18.0f), py(33.0f))
+            cubicTo(px(21.3f), py(33.0f), px(24.0f), py(30.3f), px(24.0f), py(26.5f))
         }
         drawPath(
-            path = kPath,
+            path = nineBowl,
+            color = mainStroke,
+            style = Stroke(width = strokeWidth, cap = StrokeCap.Round, join = StrokeJoin.Round),
+        )
+
+        val nineTail = Path().apply {
+            moveTo(px(24.0f), py(26.5f))
+            lineTo(px(24.0f), py(34.0f))
+            cubicTo(px(24.0f), py(39.5f), px(20.8f), py(43.0f), px(16.2f), py(43.0f))
+            cubicTo(px(14.6f), py(43.0f), px(13.3f), py(42.4f), px(12.6f), py(41.6f))
+        }
+        drawPath(
+            path = nineTail,
+            color = mainStroke,
+            style = Stroke(width = strokeWidth, cap = StrokeCap.Round, join = StrokeJoin.Round),
+        )
+
+        val zeroPath = Path().apply {
+            moveTo(px(33.5f), py(20.0f))
+            cubicTo(px(36.8f), py(20.0f), px(39.5f), py(22.7f), px(39.5f), py(26.0f))
+            lineTo(px(39.5f), py(37.0f))
+            cubicTo(px(39.5f), py(40.3f), px(36.8f), py(43.0f), px(33.5f), py(43.0f))
+            cubicTo(px(30.2f), py(43.0f), px(27.5f), py(40.3f), px(27.5f), py(37.0f))
+            lineTo(px(27.5f), py(26.0f))
+            cubicTo(px(27.5f), py(22.7f), px(30.2f), py(20.0f), px(33.5f), py(20.0f))
+            close()
+        }
+        drawPath(
+            path = zeroPath,
             color = mainStroke,
             style = Stroke(width = strokeWidth, cap = StrokeCap.Round, join = StrokeJoin.Round),
         )
 
         val sPath = Path().apply {
-            moveTo(w * 0.70f, h * 0.37f)
-            cubicTo(w * 0.68f, h * 0.30f, w * 0.53f, h * 0.30f, w * 0.53f, h * 0.39f)
-            cubicTo(w * 0.53f, h * 0.47f, w * 0.71f, h * 0.48f, w * 0.71f, h * 0.58f)
-            cubicTo(w * 0.71f, h * 0.68f, w * 0.54f, h * 0.69f, w * 0.52f, h * 0.61f)
+            moveTo(px(51.8f), py(30.8f))
+            cubicTo(px(51.3f), py(28.9f), px(49.6f), py(28.0f), px(47.6f), py(28.0f))
+            cubicTo(px(45.2f), py(28.0f), px(43.4f), py(29.5f), px(43.4f), py(31.6f))
+            cubicTo(px(43.4f), py(33.7f), px(45.2f), py(34.6f), px(47.8f), py(35.4f))
+            cubicTo(px(50.5f), py(36.2f), px(52.3f), py(37.3f), px(52.3f), py(39.5f))
+            cubicTo(px(52.3f), py(41.7f), px(50.3f), py(43.2f), px(47.6f), py(43.2f))
+            cubicTo(px(45.2f), py(43.2f), px(43.5f), py(42.1f), px(43.0f), py(40.3f))
         }
         drawPath(
             path = sPath,
@@ -361,8 +394,8 @@ fun BrandMonogram(size: Dp = 44.dp, darkBackground: Boolean = true) {
 
         drawCircle(
             color = accentStroke,
-            radius = w * 0.04f,
-            center = Offset(w * 0.75f, h * 0.26f),
+            radius = w * 0.036f,
+            center = Offset(px(49.4f), py(22.2f)),
         )
     }
 }

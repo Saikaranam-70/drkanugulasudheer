@@ -1,15 +1,31 @@
 package com.drsudheer.clinic
 
+import android.Manifest
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -28,6 +44,7 @@ import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -47,6 +64,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.drsudheer.clinic.data.HealthArticle
+import com.drsudheer.clinic.notifications.NotificationHelper
 import com.drsudheer.clinic.ui.AuthStage
 import com.drsudheer.clinic.ui.MainViewModel
 import com.drsudheer.clinic.ui.VideoSessionInfo
@@ -55,35 +73,134 @@ import com.drsudheer.clinic.ui.screens.EmailInputScreen
 import com.drsudheer.clinic.ui.screens.HealthScreen
 import com.drsudheer.clinic.ui.screens.HomeScreen
 import com.drsudheer.clinic.ui.screens.NativeVideoCallDialog
+import com.drsudheer.clinic.ui.screens.NotificationsDialog
 import com.drsudheer.clinic.ui.screens.OtpVerifyScreen
 import com.drsudheer.clinic.ui.screens.PersonalDetailsScreen
 import com.drsudheer.clinic.ui.screens.ProfileScreen
 import com.drsudheer.clinic.ui.screens.VisitsScreen
 import com.drsudheer.clinic.ui.screens.WelcomeScreen
+import com.drsudheer.clinic.ui.theme.BrandMonogram
 import com.drsudheer.clinic.ui.theme.ClinicTheme
 import com.drsudheer.clinic.ui.theme.DrSudheerTheme
 
 class MainActivity : ComponentActivity() {
+    private val pendingNotificationRoute = mutableStateOf<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        pendingNotificationRoute.value = intent?.getStringExtra(NotificationHelper.EXTRA_TARGET_TAB)
         setContent {
             val vm: MainViewModel = viewModel()
             val uiState by vm.uiState.collectAsState()
+            val route by pendingNotificationRoute
             DrSudheerTheme(themePreference = uiState.themePreference) {
-                ClinicAppRoot(viewModel = vm)
+                ClinicAppRoot(
+                    viewModel = vm,
+                    notificationRoute = route,
+                    onConsumeNotificationRoute = { pendingNotificationRoute.value = null },
+                )
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        intent.getStringExtra(NotificationHelper.EXTRA_TARGET_TAB)?.let { target ->
+            pendingNotificationRoute.value = target
         }
     }
 }
 
 @Composable
-fun ClinicAppRoot(viewModel: MainViewModel) {
+fun ClinicAppRoot(
+    viewModel: MainViewModel,
+    notificationRoute: String? = null,
+    onConsumeNotificationRoute: () -> Unit = {},
+) {
     val uiState by viewModel.uiState.collectAsState()
     val c = ClinicTheme.colors
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     var selectedTab by remember { mutableIntStateOf(0) }
     var selectedArticle by remember { mutableStateOf<HealthArticle?>(null) }
     var activeVideoSession by remember { mutableStateOf<VideoSessionInfo?>(null) }
+    var showNotifications by remember { mutableStateOf(false) }
+
+    val notifPermLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) {
+        viewModel.refreshOsNotificationPermission()
+    }
+
+    val openSystemNotificationSettings = {
+        val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+            putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+        }
+        context.startActivity(intent)
+    }
+
+    val requestOsNotificationPermission: () -> Unit = {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS,
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) {
+                notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            } else {
+                openSystemNotificationSettings()
+            }
+        } else {
+            openSystemNotificationSettings()
+        }
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                viewModel.refreshOsNotificationPermission()
+                if (uiState.authStage == AuthStage.AUTHENTICATED) {
+                    viewModel.refreshNotifications(postSystemAlerts = true)
+                    viewModel.refreshAppointments()
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    LaunchedEffect(uiState.authStage) {
+        if (uiState.authStage == AuthStage.AUTHENTICATED && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val prefs = context.getSharedPreferences("dr_sudheer_patient", Context.MODE_PRIVATE)
+            val alreadyAsked = prefs.getBoolean("asked_post_notif_perm", false)
+            val granted = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS,
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!alreadyAsked && !granted) {
+                prefs.edit().putBoolean("asked_post_notif_perm", true).apply()
+                notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+    }
+
+    LaunchedEffect(notificationRoute, uiState.authStage) {
+        if (uiState.authStage == AuthStage.AUTHENTICATED && !notificationRoute.isNullOrBlank()) {
+            when (notificationRoute) {
+                "notifications" -> showNotifications = true
+                "visits" -> {
+                    viewModel.refreshAppointments()
+                    selectedTab = 2
+                }
+                "book" -> selectedTab = 1
+                "health" -> selectedTab = 3
+                else -> selectedTab = 0
+            }
+            onConsumeNotificationRoute()
+        }
+    }
 
     val hasUpcomingConfirmed = uiState.appointments.any {
         it.status == "confirmed" || it.status == "pending"
@@ -103,7 +220,23 @@ fun ClinicAppRoot(viewModel: MainViewModel) {
                     .background(c.canvas),
                 contentAlignment = Alignment.Center,
             ) {
-                CircularProgressIndicator(color = c.secondary)
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    BrandMonogram(size = 64.dp, darkBackground = !c.isDark)
+                    Text(
+                        text = "90s",
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = c.textPrimary,
+                    )
+                    CircularProgressIndicator(
+                        color = c.secondary,
+                        modifier = Modifier.size(28.dp),
+                        strokeWidth = 2.5.dp,
+                    )
+                }
             }
         }
 
@@ -182,6 +315,10 @@ fun ClinicAppRoot(viewModel: MainViewModel) {
                                 )
                             }
                         },
+                        onOpenNotifications = {
+                            viewModel.refreshNotifications(postSystemAlerts = false)
+                            showNotifications = true
+                        },
                     )
 
                     1 -> BookAppointmentScreen(
@@ -223,6 +360,11 @@ fun ClinicAppRoot(viewModel: MainViewModel) {
                     4 -> ProfileScreen(
                         uiState = uiState,
                         viewModel = viewModel,
+                        onRequestOsPermission = requestOsNotificationPermission,
+                        onOpenNotifications = {
+                            viewModel.refreshNotifications(postSystemAlerts = false)
+                            showNotifications = true
+                        },
                     )
                 }
 
@@ -245,6 +387,21 @@ fun ClinicAppRoot(viewModel: MainViewModel) {
                     wsUrl = viewModel.repository.buildVideoWsUrl(session.roomCode, session.token),
                     patientName = uiState.patient?.fullName ?: "Patient",
                     onDismiss = { activeVideoSession = null },
+                )
+            }
+
+            if (showNotifications) {
+                NotificationsDialog(
+                    uiState = uiState,
+                    onDismiss = { showNotifications = false },
+                    onRefresh = { viewModel.refreshNotifications(postSystemAlerts = false) },
+                    onMarkRead = { viewModel.markNotificationRead(it) },
+                    onMarkAllRead = { viewModel.markAllNotificationsRead() },
+                    onRequestOsPermission = requestOsNotificationPermission,
+                    onNavigateTab = { tab ->
+                        if (tab == 2) viewModel.refreshAppointments()
+                        selectedTab = tab
+                    },
                 )
             }
         }

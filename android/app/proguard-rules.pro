@@ -19,6 +19,9 @@
 -keep class org.webrtc.** { *; }
 -dontwarn org.webrtc.**
 
+# Keep notification Worker and BroadcastReceivers
+-keep class com.drsudheer.clinic.notifications.** { *; }
+
 # OkHttp / Okio
 -dontwarn okhttp3.**
 -dontwarn okio.**

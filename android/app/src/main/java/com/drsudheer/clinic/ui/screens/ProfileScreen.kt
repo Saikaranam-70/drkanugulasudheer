@@ -35,6 +35,7 @@ import androidx.compose.material.icons.rounded.Gavel
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.LocalHospital
 import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.PrivacyTip
 import androidx.compose.material.icons.rounded.SupportAgent
 import androidx.compose.material.icons.rounded.VideoCall
@@ -48,6 +49,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -86,6 +89,8 @@ private enum class LegalDocType {
 fun ProfileScreen(
     uiState: AppUiState,
     viewModel: MainViewModel,
+    onRequestOsPermission: () -> Unit,
+    onOpenNotifications: () -> Unit,
 ) {
     val c = ClinicTheme.colors
     val context = LocalContext.current
@@ -235,6 +240,109 @@ fun ProfileScreen(
                             }
                         }
                     }
+                }
+            }
+        }
+
+        // 2.5 Notifications & Reminders Preferences
+        Surface(
+            shape = RoundedCornerShape(22.dp),
+            color = c.surface,
+            border = BorderStroke(1.dp, c.hairline),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(
+                modifier = Modifier.padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.NotificationsActive,
+                            contentDescription = null,
+                            tint = c.secondary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text("NOTIFICATIONS", color = c.secondary, style = MaterialTheme.typography.labelSmall)
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = if (uiState.hasOsNotificationPermission) c.mintSoft else c.danger.copy(alpha = 0.14f),
+                        modifier = Modifier.clickable {
+                            if (!uiState.hasOsNotificationPermission) onRequestOsPermission() else onOpenNotifications()
+                        },
+                    ) {
+                        Text(
+                            text = if (uiState.hasOsNotificationPermission) "Allowed" else "Enable Alerts",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (uiState.hasOsNotificationPermission) c.secondary else c.danger,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        )
+                    }
+                }
+
+                NotificationToggleRow(
+                    title = "Appointment Updates",
+                    subtitle = "Confirmations, reschedules & cancellations",
+                    checked = uiState.notificationPrefs.appointmentUpdatesEnabled,
+                    onCheckedChange = { checked ->
+                        viewModel.updateNotificationPrefs { it.copy(appointmentUpdatesEnabled = checked) }
+                    },
+                )
+                HorizontalDivider(color = c.hairline)
+                NotificationToggleRow(
+                    title = "Video Room Alerts",
+                    subtitle = "Instant alert when your consultation room opens",
+                    checked = uiState.notificationPrefs.videoAlertsEnabled,
+                    onCheckedChange = { checked ->
+                        viewModel.updateNotificationPrefs { it.copy(videoAlertsEnabled = checked) }
+                    },
+                )
+                HorizontalDivider(color = c.hairline)
+                NotificationToggleRow(
+                    title = "Visit Reminders",
+                    subtitle = "24 hours and 30 minutes before scheduled slots",
+                    checked = uiState.notificationPrefs.visitRemindersEnabled,
+                    onCheckedChange = { checked ->
+                        viewModel.updateNotificationPrefs { it.copy(visitRemindersEnabled = checked) }
+                    },
+                )
+
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SecondaryClinicButton(
+                        onClick = { viewModel.sendTestNotification() },
+                        height = 42.dp,
+                        borderColor = c.secondary.copy(alpha = 0.4f),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text("Send Test Alert", color = c.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                    SecondaryClinicButton(
+                        onClick = onOpenNotifications,
+                        height = 42.dp,
+                        borderColor = c.hairline,
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        val badge = if (uiState.unreadNotificationCount > 0) " (${uiState.unreadNotificationCount})" else ""
+                        Text("Open Inbox$badge", color = c.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+
+                uiState.notice?.let { msg ->
+                    Text(
+                        text = msg,
+                        fontSize = 12.sp,
+                        color = c.secondary,
+                        fontWeight = FontWeight.Medium,
+                    )
                 }
             }
         }
@@ -580,5 +688,41 @@ private fun LegalDocumentDialog(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun NotificationToggleRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    val c = ClinicTheme.colors
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(title, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = c.textPrimary)
+            Text(subtitle, fontSize = 12.sp, color = c.textMuted)
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = SurfaceWhite,
+                checkedTrackColor = c.secondary,
+                uncheckedThumbColor = c.textMuted,
+                uncheckedTrackColor = c.elevated,
+                uncheckedBorderColor = c.hairline,
+            ),
+        )
     }
 }

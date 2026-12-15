@@ -25,7 +25,7 @@ import {
   getCalendarMonthStatus,
   getTodayIST,
 } from './availability.js';
-import { createDatabase, initSchema } from './db.js';
+import { createDatabase, DbClient, initSchema } from './db.js';
 import { sendPatientOtpEmail } from './mailer.js';
 import { seedDatabase } from './seedData.js';
 import { attachVideoSignaling } from './signaling.js';
@@ -44,6 +44,42 @@ function generateRoomCode(): string {
 
 function generateSecretToken(): string {
   return crypto.randomBytes(16).toString('hex');
+}
+
+async function createPatientNotification(
+  db: DbClient,
+  params: {
+    patientEmail?: string;
+    patientPhone?: string;
+    bookingRef?: string;
+    category: 'booking' | 'status_update' | 'video_room' | 'reminder' | 'general';
+    title: string;
+    body: string;
+    actionTab?: 'visits' | 'book' | 'health' | 'home';
+  }
+) {
+  try {
+    const email = (params.patientEmail || '').trim().toLowerCase();
+    const phone = (params.patientPhone || '').trim();
+    if (!email && !phone) return;
+    await db.run(
+      `INSERT INTO patient_notifications
+       (patient_email, patient_phone, booking_ref, category, title, body, action_tab, is_read, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)`,
+      [
+        email,
+        phone,
+        params.bookingRef || '',
+        params.category,
+        params.title,
+        params.body,
+        params.actionTab || 'visits',
+        new Date().toISOString(),
+      ]
+    );
+  } catch {
+    // Non-blocking notification insert
+  }
 }
 
 async function main() {
@@ -309,6 +345,17 @@ async function main() {
         .update(`${bookingRef}:${data.patientPhone}`)
         .digest('hex')
         .slice(0, 24);
+
+      const modeLabel = data.consultationType === 'online_video' ? 'video consultation' : 'clinic appointment';
+      await createPatientNotification(db, {
+        patientEmail: data.patientEmail,
+        patientPhone: data.patientPhone,
+        bookingRef,
+        category: 'booking',
+        title: 'Appointment Request Received',
+        body: `Your ${modeLabel} (${bookingRef}) on ${data.appointmentDate} at ${data.timeSlot} is pending clinic confirmation.`,
+        actionTab: 'visits',
+      });
 
       res.status(201).json({
         appointment: {
@@ -748,6 +795,15 @@ async function main() {
         role: 'patient',
       });
 
+      await createPatientNotification(db, {
+        patientEmail: onboarding.email,
+        patientPhone: String(patientRow.phone || ''),
+        category: 'general',
+        title: 'Welcome to 90s Care',
+        body: 'Your account is ready. You will receive updates here when Dr. Kanugula Sudheer confirms appointments or opens video rooms.',
+        actionTab: 'home',
+      });
+
       res.status(201).json({
         token,
         patient: {
@@ -854,6 +910,7 @@ async function main() {
         return;
       }
       await db.run('DELETE FROM email_otps WHERE email = ?', [row.email]);
+      await db.run('DELETE FROM patient_notifications WHERE patient_email = ?', [row.email.toLowerCase()]);
       await db.run('DELETE FROM patients WHERE id = ?', [row.id]);
       res.json({ ok: true, message: 'Patient account and personal profile deleted.' });
     } catch {
@@ -951,9 +1008,116 @@ async function main() {
         ['cancelled', appt.consultation_type === 'online_video' ? 'revoked' : 'not_applicable', new Date().toISOString(), appt.id]
       );
 
+      await createPatientNotification(db, {
+        patientEmail: String(appt.patient_email || patient.email),
+        patientPhone: String(appt.patient_phone || patient.phone),
+        bookingRef: ref,
+        category: 'status_update',
+        title: 'Appointment Cancelled',
+        body: `Your booking ${ref} for ${appt.appointment_date} at ${appt.time_slot} has been cancelled.`,
+        actionTab: 'visits',
+      });
+
       res.json({ ok: true, status: 'cancelled' });
     } catch {
       res.status(500).json({ error: 'Failed to cancel appointment.' });
+    }
+  });
+
+  app.get('/api/patient/notifications', requirePatient, async (req: AuthenticatedRequest, res) => {
+    try {
+      const patient = await db.get<{ email: string; phone: string }>(
+        'SELECT email, phone FROM patients WHERE id = ?',
+        [req.patient!.sub]
+      );
+      if (!patient) {
+        res.status(404).json({ error: 'Patient account not found.' });
+        return;
+      }
+
+      const normPhone = patient.phone.replace(/\D/g, '').slice(-10);
+      const rows = await db.all<Record<string, unknown>>(
+        'SELECT * FROM patient_notifications ORDER BY id DESC LIMIT 150'
+      );
+
+      const mine = rows
+        .filter((r) => {
+          const rEmail = String(r.patient_email || '').trim().toLowerCase();
+          const rPhone = String(r.patient_phone || '').replace(/\D/g, '').slice(-10);
+          return (rEmail && rEmail === patient.email.toLowerCase()) || (normPhone && rPhone === normPhone);
+        })
+        .slice(0, 60);
+
+      const notifications = mine.map((r) => ({
+        id: Number(r.id),
+        bookingRef: String(r.booking_ref || ''),
+        category: String(r.category || 'booking'),
+        title: String(r.title || ''),
+        body: String(r.body || ''),
+        actionTab: String(r.action_tab || 'visits'),
+        isRead: Number(r.is_read) === 1,
+        createdAt: String(r.created_at || ''),
+      }));
+
+      res.json({
+        notifications,
+        unreadCount: notifications.filter((n) => !n.isRead).length,
+      });
+    } catch {
+      res.status(500).json({ error: 'Failed to load notifications.' });
+    }
+  });
+
+  app.patch('/api/patient/notifications/read-all', requirePatient, async (req: AuthenticatedRequest, res) => {
+    try {
+      const patient = await db.get<{ email: string; phone: string }>(
+        'SELECT email, phone FROM patients WHERE id = ?',
+        [req.patient!.sub]
+      );
+      if (!patient) {
+        res.status(404).json({ error: 'Patient account not found.' });
+        return;
+      }
+      const normPhone = patient.phone.replace(/\D/g, '').slice(-10);
+      const rows = await db.all<Record<string, unknown>>(
+        'SELECT id, patient_email, patient_phone FROM patient_notifications WHERE is_read = 0'
+      );
+      for (const r of rows) {
+        const rEmail = String(r.patient_email || '').trim().toLowerCase();
+        const rPhone = String(r.patient_phone || '').replace(/\D/g, '').slice(-10);
+        if ((rEmail && rEmail === patient.email.toLowerCase()) || (normPhone && rPhone === normPhone)) {
+          await db.run('UPDATE patient_notifications SET is_read = 1 WHERE id = ?', [Number(r.id)]);
+        }
+      }
+      res.json({ ok: true });
+    } catch {
+      res.status(500).json({ error: 'Failed to mark notifications as read.' });
+    }
+  });
+
+  app.patch('/api/patient/notifications/:id/read', requirePatient, async (req: AuthenticatedRequest, res) => {
+    try {
+      const id = Number(req.params.id);
+      const patient = await db.get<{ email: string; phone: string }>(
+        'SELECT email, phone FROM patients WHERE id = ?',
+        [req.patient!.sub]
+      );
+      const row = await db.get<Record<string, unknown>>('SELECT * FROM patient_notifications WHERE id = ?', [id]);
+      if (!patient || !row) {
+        res.status(404).json({ error: 'Notification not found.' });
+        return;
+      }
+      const normPhone = patient.phone.replace(/\D/g, '').slice(-10);
+      const rEmail = String(row.patient_email || '').trim().toLowerCase();
+      const rPhone = String(row.patient_phone || '').replace(/\D/g, '').slice(-10);
+      if (!((rEmail && rEmail === patient.email.toLowerCase()) || (normPhone && rPhone === normPhone))) {
+        res.status(403).json({ error: 'Not authorized.' });
+        return;
+      }
+      await db.run('UPDATE patient_notifications SET is_read = 1 WHERE id = ?', [id]);
+      res.json({ ok: true });
+    } catch {
+      res.status(500).json({ error: 'Failed to mark notification as read.' });
     }
   });
 
@@ -1182,6 +1346,85 @@ async function main() {
          WHERE id = ?`,
         [nextStatus, nextDate, nextSlot, nextNotes, roomCode, patientToken, videoRoomStatus, now, id]
       );
+
+      const bookingRefStr = String(existing.booking_ref);
+      const pEmail = String(existing.patient_email || '');
+      const pPhone = String(existing.patient_phone || '');
+      const prevStatus = String(existing.status || '');
+      const prevVideoStatus = String(existing.video_room_status || '');
+      const dateChanged = nextDate !== String(existing.appointment_date) || nextSlot !== String(existing.time_slot);
+      const modeName = existing.consultation_type === 'online_video' ? 'video consultation' : 'clinic appointment';
+
+      if (dateChanged) {
+        await createPatientNotification(db, {
+          patientEmail: pEmail,
+          patientPhone: pPhone,
+          bookingRef: bookingRefStr,
+          category: 'status_update',
+          title: 'Appointment Rescheduled',
+          body: `Your ${modeName} (${bookingRefStr}) was rescheduled to ${nextDate} at ${nextSlot}.`,
+          actionTab: 'visits',
+        });
+      }
+
+      if (nextStatus !== prevStatus) {
+        if (nextStatus === 'confirmed') {
+          await createPatientNotification(db, {
+            patientEmail: pEmail,
+            patientPhone: pPhone,
+            bookingRef: bookingRefStr,
+            category: existing.consultation_type === 'online_video' && (videoRoomStatus === 'ready' || videoRoomStatus === 'live') ? 'video_room' : 'status_update',
+            title: 'Appointment Confirmed',
+            body: `Dr. Kanugula Sudheer confirmed your ${modeName} (${bookingRefStr}) on ${nextDate} at ${nextSlot}.`,
+            actionTab: 'visits',
+          });
+        } else if (nextStatus === 'rejected') {
+          await createPatientNotification(db, {
+            patientEmail: pEmail,
+            patientPhone: pPhone,
+            bookingRef: bookingRefStr,
+            category: 'status_update',
+            title: 'Appointment Request Declined',
+            body: `Your booking request ${bookingRefStr} could not be accommodated. Please select another available slot.`,
+            actionTab: 'book',
+          });
+        } else if (nextStatus === 'cancelled') {
+          await createPatientNotification(db, {
+            patientEmail: pEmail,
+            patientPhone: pPhone,
+            bookingRef: bookingRefStr,
+            category: 'status_update',
+            title: 'Appointment Cancelled',
+            body: `Booking ${bookingRefStr} on ${nextDate} at ${nextSlot} was cancelled by the clinic.`,
+            actionTab: 'visits',
+          });
+        } else if (nextStatus === 'completed') {
+          await createPatientNotification(db, {
+            patientEmail: pEmail,
+            patientPhone: pPhone,
+            bookingRef: bookingRefStr,
+            category: 'status_update',
+            title: 'Consultation Completed',
+            body: `Your consultation ${bookingRefStr} has been marked completed. Thank you for visiting.`,
+            actionTab: 'visits',
+          });
+        }
+      } else if (
+        existing.consultation_type === 'online_video' &&
+        nextStatus === 'confirmed' &&
+        (videoRoomStatus === 'ready' || videoRoomStatus === 'live') &&
+        videoRoomStatus !== prevVideoStatus
+      ) {
+        await createPatientNotification(db, {
+          patientEmail: pEmail,
+          patientPhone: pPhone,
+          bookingRef: bookingRefStr,
+          category: 'video_room',
+          title: videoRoomStatus === 'live' ? 'Doctor Joined Video Room' : 'Video Room Ready',
+          body: `Your private video room for ${nextDate} at ${nextSlot} is open. Tap to join directly in the app.`,
+          actionTab: 'visits',
+        });
+      }
 
       const updated = await db.get<Record<string, unknown>>('SELECT * FROM appointments WHERE id = ?', [id]);
       res.json({

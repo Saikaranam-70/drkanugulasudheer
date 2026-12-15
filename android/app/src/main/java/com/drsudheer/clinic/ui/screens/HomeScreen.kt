@@ -32,6 +32,7 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.MedicalServices
+import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Verified
@@ -84,6 +85,7 @@ fun HomeScreen(
     onOpenHealthTab: () -> Unit,
     onOpenArticle: (HealthArticle) -> Unit,
     onJoinVideo: (AppointmentRecord) -> Unit,
+    onOpenNotifications: () -> Unit,
 ) {
     val c = ClinicTheme.colors
     val context = LocalContext.current
@@ -128,16 +130,56 @@ fun HomeScreen(
                         )
                     }
                 }
-                Surface(
-                    shape = CircleShape,
-                    color = c.surface,
-                    border = BorderStroke(1.dp, c.hairline),
-                    shadowElevation = 1.dp,
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    IconButton(onClick = {
-                        context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:${uiState.siteConfig.doctor.phone}")))
-                    }) {
-                        Icon(Icons.Rounded.Call, contentDescription = "Call Clinic", tint = c.secondary)
+                    Box {
+                        Surface(
+                            shape = CircleShape,
+                            color = c.surface,
+                            border = BorderStroke(1.dp, c.hairline),
+                            shadowElevation = 1.dp,
+                        ) {
+                            IconButton(onClick = onOpenNotifications) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Notifications,
+                                    contentDescription = "Notifications",
+                                    tint = c.secondary,
+                                )
+                            }
+                        }
+                        if (uiState.unreadNotificationCount > 0) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(top = 2.dp, end = 2.dp)
+                                    .size(18.dp)
+                                    .clip(CircleShape)
+                                    .background(c.danger),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = if (uiState.unreadNotificationCount > 9) "9+" else uiState.unreadNotificationCount.toString(),
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = SurfaceWhite,
+                                )
+                            }
+                        }
+                    }
+
+                    Surface(
+                        shape = CircleShape,
+                        color = c.surface,
+                        border = BorderStroke(1.dp, c.hairline),
+                        shadowElevation = 1.dp,
+                    ) {
+                        IconButton(onClick = {
+                            context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:${uiState.siteConfig.doctor.phone}")))
+                        }) {
+                            Icon(Icons.Rounded.Call, contentDescription = "Call Clinic", tint = c.secondary)
+                        }
                     }
                 }
             }

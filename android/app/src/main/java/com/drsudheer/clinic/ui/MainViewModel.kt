@@ -9,10 +9,17 @@ import com.drsudheer.clinic.data.ClinicRepository
 import com.drsudheer.clinic.data.CompleteProfilePayload
 import com.drsudheer.clinic.data.CreateAppointmentPayload
 import com.drsudheer.clinic.data.HealthArticle
+import com.drsudheer.clinic.data.NotificationPrefs
+import com.drsudheer.clinic.data.PatientNotification
 import com.drsudheer.clinic.data.PatientProfile
 import com.drsudheer.clinic.data.SiteConfig
 import com.drsudheer.clinic.data.SlotInfo
+import com.drsudheer.clinic.notifications.NotificationHelper
+import com.drsudheer.clinic.notifications.NotificationSyncWorker
+import com.drsudheer.clinic.notifications.ReminderScheduler
 import com.drsudheer.clinic.ui.theme.ThemePreference
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -50,6 +57,11 @@ data class AppUiState(
     val siteConfig: SiteConfig = SiteConfig(),
     val articles: List<HealthArticle> = emptyList(),
     val appointments: List<AppointmentRecord> = emptyList(),
+    // Notifications state
+    val notifications: List<PatientNotification> = emptyList(),
+    val unreadNotificationCount: Int = 0,
+    val notificationPrefs: NotificationPrefs = NotificationPrefs(),
+    val hasOsNotificationPermission: Boolean = true,
     // Booking flow state
     val bookingMode: String = "in_person",
     val bookingMonth: String = YearMonth.now().toString(),
@@ -63,15 +75,54 @@ data class AppUiState(
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
     val repository = ClinicRepository(application.applicationContext)
+    private val appContext = application.applicationContext
+    private var notificationPollJob: Job? = null
 
     private val _uiState = MutableStateFlow(AppUiState())
     val uiState: StateFlow<AppUiState> = _uiState.asStateFlow()
 
     init {
+        NotificationHelper.ensureChannels(appContext)
         val savedTheme = runCatching { ThemePreference.valueOf(repository.getThemePreference()) }
             .getOrDefault(ThemePreference.SYSTEM)
-        _uiState.update { it.copy(themePreference = savedTheme) }
+        val savedNotifPrefs = repository.getNotificationPrefs()
+        val hasPerm = NotificationHelper.hasNotificationPermission(appContext)
+        _uiState.update {
+            it.copy(
+                themePreference = savedTheme,
+                notificationPrefs = savedNotifPrefs,
+                hasOsNotificationPermission = hasPerm,
+            )
+        }
         bootstrap()
+    }
+
+    fun refreshOsNotificationPermission() {
+        _uiState.update {
+            it.copy(hasOsNotificationPermission = NotificationHelper.hasNotificationPermission(appContext))
+        }
+    }
+
+    private fun startAuthenticatedNotificationSync() {
+        NotificationSyncWorker.enqueuePeriodicSync(appContext)
+        refreshNotifications(postSystemAlerts = true)
+        notificationPollJob?.cancel()
+        notificationPollJob = viewModelScope.launch {
+            while (true) {
+                delay(25_000L)
+                if (_uiState.value.authStage == AuthStage.AUTHENTICATED) {
+                    refreshNotifications(postSystemAlerts = true)
+                    refreshAppointments()
+                }
+            }
+        }
+    }
+
+    private fun stopAuthenticatedNotificationSync() {
+        notificationPollJob?.cancel()
+        notificationPollJob = null
+        NotificationSyncWorker.cancelPeriodicSync(appContext)
+        ReminderScheduler.cancelAllReminders(appContext)
     }
 
     fun setThemePreference(pref: ThemePreference) {
@@ -100,6 +151,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             )
                         }
                         refreshAppointments()
+                        startAuthenticatedNotificationSync()
                     }
                     .onFailure {
                         repository.saveToken(null)
@@ -169,6 +221,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             )
                         }
                         refreshAppointments()
+                        startAuthenticatedNotificationSync()
                     } else {
                         _uiState.update {
                             it.copy(
@@ -261,11 +314,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun logout() {
+        stopAuthenticatedNotificationSync()
+        repository.clearLocalNotificationState()
         repository.saveToken(null)
         _uiState.update {
             AppUiState(
                 authStage = AuthStage.WELCOME,
                 themePreference = it.themePreference,
+                notificationPrefs = it.notificationPrefs,
+                hasOsNotificationPermission = it.hasOsNotificationPermission,
                 siteConfig = it.siteConfig,
                 articles = it.articles,
             )
@@ -277,10 +334,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _uiState.update { it.copy(loading = true, error = null) }
             runCatching { repository.deleteAccount() }
                 .onSuccess {
+                    stopAuthenticatedNotificationSync()
                     _uiState.update {
                         AppUiState(
                             authStage = AuthStage.WELCOME,
                             themePreference = it.themePreference,
+                            notificationPrefs = it.notificationPrefs,
+                            hasOsNotificationPermission = it.hasOsNotificationPermission,
                             siteConfig = it.siteConfig,
                             articles = it.articles,
                         )
@@ -295,7 +355,120 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun refreshAppointments() {
         viewModelScope.launch {
             runCatching { repository.fetchMyAppointments() }
-                .onSuccess { list -> _uiState.update { it.copy(appointments = list) } }
+                .onSuccess { list ->
+                    _uiState.update { it.copy(appointments = list) }
+                    ReminderScheduler.syncReminders(
+                        context = appContext,
+                        appointments = list,
+                        remindersEnabled = _uiState.value.notificationPrefs.visitRemindersEnabled,
+                    )
+                }
+        }
+    }
+
+    fun refreshNotifications(postSystemAlerts: Boolean = false) {
+        viewModelScope.launch {
+            val localItems = repository.getLocalNotifications()
+            val serverItems = runCatching { repository.fetchNotifications().notifications }.getOrNull()
+
+            if (serverItems != null && postSystemAlerts) {
+                val prefs = _uiState.value.notificationPrefs
+                val lastSeenId = repository.getLastNotifiedServerId()
+                val maxId = serverItems.maxOfOrNull { it.id } ?: lastSeenId
+                if (lastSeenId == 0) {
+                    repository.setLastNotifiedServerId(maxId)
+                } else {
+                    serverItems
+                        .filter { it.id > lastSeenId && !it.isRead }
+                        .sortedBy { it.id }
+                        .forEach { n ->
+                            NotificationHelper.showSystemNotification(
+                                context = appContext,
+                                notificationId = 10_000 + n.id,
+                                category = n.category,
+                                title = n.title,
+                                body = n.body,
+                                actionTab = n.actionTab,
+                                bookingRef = n.bookingRef,
+                                prefs = prefs,
+                            )
+                        }
+                    if (maxId > lastSeenId) {
+                        repository.setLastNotifiedServerId(maxId)
+                    }
+                }
+            }
+
+            val merged = ((serverItems ?: emptyList()) + localItems)
+                .sortedByDescending { it.createdAt }
+            _uiState.update {
+                it.copy(
+                    notifications = merged,
+                    unreadNotificationCount = merged.count { n -> !n.isRead },
+                )
+            }
+        }
+    }
+
+    fun markNotificationRead(id: Int) {
+        _uiState.update { state ->
+            val next = state.notifications.map { if (it.id == id) it.copy(isRead = true) else it }
+            state.copy(notifications = next, unreadNotificationCount = next.count { !it.isRead })
+        }
+        viewModelScope.launch {
+            runCatching { repository.markNotificationRead(id) }
+        }
+    }
+
+    fun markAllNotificationsRead() {
+        _uiState.update { state ->
+            val next = state.notifications.map { it.copy(isRead = true) }
+            state.copy(notifications = next, unreadNotificationCount = 0)
+        }
+        viewModelScope.launch {
+            runCatching { repository.markAllNotificationsRead() }
+        }
+    }
+
+    fun updateNotificationPrefs(update: (NotificationPrefs) -> NotificationPrefs) {
+        val next = update(_uiState.value.notificationPrefs)
+        repository.saveNotificationPrefs(next)
+        _uiState.update { it.copy(notificationPrefs = next) }
+        ReminderScheduler.syncReminders(
+            context = appContext,
+            appointments = _uiState.value.appointments,
+            remindersEnabled = next.visitRemindersEnabled,
+        )
+    }
+
+    fun sendTestNotification() {
+        refreshOsNotificationPermission()
+        val prefs = _uiState.value.notificationPrefs
+        val item = repository.addLocalNotification(
+            category = "general",
+            title = "90s Notifications Active",
+            body = "You will receive instant alerts here when Dr. Kanugula Sudheer confirms visits, sends reminders, or opens video rooms.",
+            actionTab = "visits",
+        )
+        NotificationHelper.showSystemNotification(
+            context = appContext,
+            notificationId = 9000 + kotlin.math.abs(item.id),
+            category = "booking",
+            title = item.title,
+            body = item.body,
+            actionTab = "notifications",
+            prefs = prefs,
+            bypassPrefCheck = true,
+        )
+        refreshNotifications(postSystemAlerts = false)
+        _uiState.update {
+            it.copy(
+                notice = if (NotificationHelper.hasNotificationPermission(appContext)) {
+                    "Test notification sent! Check your notification shade."
+                } else {
+                    "Added to inbox. Enable Android notification permission to show alerts in the system bar."
+                }
+            )
         }
     }
 
@@ -305,7 +478,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             runCatching { repository.cancelAppointment(bookingRef) }
                 .onSuccess {
                     _uiState.update { it.copy(loading = false, notice = "Appointment $bookingRef cancelled.") }
+                    val local = repository.addLocalNotification(
+                        bookingRef = bookingRef,
+                        category = "status_update",
+                        title = "Appointment Cancelled",
+                        body = "Booking $bookingRef has been cancelled.",
+                        actionTab = "visits",
+                    )
+                    NotificationHelper.showSystemNotification(
+                        context = appContext,
+                        notificationId = 5000 + kotlin.math.abs(local.id),
+                        category = "status_update",
+                        title = local.title,
+                        body = local.body,
+                        actionTab = "visits",
+                        bookingRef = bookingRef,
+                        prefs = _uiState.value.notificationPrefs,
+                    )
                     refreshAppointments()
+                    refreshNotifications(postSystemAlerts = false)
                 }
                 .onFailure { err ->
                     _uiState.update { it.copy(loading = false, error = err.message) }
@@ -395,6 +586,30 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             bookingLoading = false,
                             latestBooked = booked,
                         )
+                    }
+                    val modeLabel = if (booked.consultationType == "online_video") "video consultation" else "clinic visit"
+                    val serverOk = runCatching { repository.fetchNotifications() }.isSuccess
+                    if (!serverOk) {
+                        val local = repository.addLocalNotification(
+                            bookingRef = booked.bookingRef,
+                            category = "booking",
+                            title = "Appointment Request Received",
+                            body = "Your $modeLabel (${booked.bookingRef}) for ${booked.appointmentDate} at ${booked.timeSlot} has been submitted.",
+                            actionTab = "visits",
+                        )
+                        NotificationHelper.showSystemNotification(
+                            context = appContext,
+                            notificationId = kotlin.math.abs(booked.bookingRef.hashCode()),
+                            category = "booking",
+                            title = local.title,
+                            body = local.body,
+                            actionTab = "visits",
+                            bookingRef = booked.bookingRef,
+                            prefs = _uiState.value.notificationPrefs,
+                        )
+                        refreshNotifications(postSystemAlerts = false)
+                    } else {
+                        refreshNotifications(postSystemAlerts = true)
                     }
                     refreshAppointments()
                 }

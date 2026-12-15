@@ -79,5 +79,8 @@ dependencies {
     // Native Android WebRTC for true in-app video consultations (no WebView UI)
     implementation("io.getstream:stream-webrtc-android:1.2.2")
 
+    // Reliable background notification sync even when app is closed
+    implementation("androidx.work:work-runtime-ktx:2.10.0")
+
     debugImplementation("androidx.compose.ui:ui-tooling")
 }

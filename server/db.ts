@@ -192,5 +192,18 @@ export async function initSchema(db: DbClient): Promise<void> {
       used INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS patient_notifications (
+      id ${autoInc},
+      patient_email TEXT NOT NULL DEFAULT '',
+      patient_phone TEXT NOT NULL DEFAULT '',
+      booking_ref TEXT NOT NULL DEFAULT '',
+      category TEXT NOT NULL DEFAULT 'booking',
+      title TEXT NOT NULL,
+      body TEXT NOT NULL,
+      action_tab TEXT NOT NULL DEFAULT 'visits',
+      is_read INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL
+    );
   `);
 }

@@ -94,13 +94,13 @@ fun WelcomeScreen(onContinue: () -> Unit) {
                 BrandMonogram(size = 44.dp, darkBackground = !c.isDark)
                 Column {
                     Text(
-                        text = "Dr. Kanugula Sudheer",
-                        style = MaterialTheme.typography.titleMedium,
+                        text = "90s",
+                        style = MaterialTheme.typography.titleLarge,
                         color = c.textPrimary,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.ExtraBold,
                     )
                     Text(
-                        text = "General Medicine • Srikakulam",
+                        text = "Dr. Kanugula Sudheer • General Medicine",
                         style = MaterialTheme.typography.bodyMedium,
                         color = c.secondary,
                     )
