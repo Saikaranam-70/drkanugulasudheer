@@ -4,38 +4,38 @@ import { DbClient } from './db.js';
 export const DEFAULT_SITE_CONFIG = {
   doctor: {
     name: 'Dr. Kanugula Sudheer',
-    qualifications: 'MBBS, MD (General Medicine)',
+    qualifications: 'MD (General Medicine), FIAMS',
     specialization: 'General Medicine',
-    location: 'Srikakulam, Andhra Pradesh, India',
-    phone: '7095835048',
-    whatsappNumber: '917095835048',
+    location: 'Visakhapatnam, Andhra Pradesh, India',
+    phone: '9440412613',
+    whatsappNumber: '919440412613',
     email: '',
     yearsExperience: '',
     hospitalAffiliations: '',
     registrationNumber: '',
     awards: '',
     shortBio:
-      'Dr. Kanugula Sudheer is a General Medicine physician in Srikakulam focused on thoughtful, evidence-aligned medical care, clear communication, and practical long-term health guidance.',
+      'Dr. Kanugula Sudheer is a General Medicine physician in Visakhapatnam who assists senior citizens with chronic metabolic conditions through attentive, evidence-aligned care.',
     detailedBio:
-      'Practicing General Medicine with MBBS and MD qualifications, Dr. Kanugula Sudheer assists adult patients with acute medical concerns, chronic metabolic conditions, preventive evaluations, and structured follow-up care. Every consultation emphasizes careful listening, clear explanation of clinical reasoning, and realistic guidance tailored to daily life.',
+      'Practicing General Medicine with MD (General Medicine) and FIAMS qualifications, Dr. Kanugula Sudheer assists senior citizens with chronic metabolic conditions, acute medical concerns, preventive evaluations, and structured follow-up care. Every consultation emphasizes careful listening, clear explanation of clinical reasoning, and realistic guidance tailored to daily life.',
     communicationPhilosophy:
       'Patients make better decisions about their health when medical findings, diagnostic steps, and treatment options are explained in calm, plain language without unnecessary rush.',
   },
   clinic: {
-    clinicName: 'Dr. Kanugula Sudheer — General Medicine Clinic',
-    clinicAddress: 'Clinic address to be updated by the practice via Admin Dashboard (Srikakulam, Andhra Pradesh)',
+    clinicName: 'Plus Sixty — Dr. Kanugula Sudheer Clinic',
+    clinicAddress: 'Kaveraa Nilayam, 1st Line behind TTD Kalyan Mandapam, MVP Colony, Visakhapatnam, Andhra Pradesh',
     clinicHoursNote: 'Consultation hours are managed directly through the live appointment schedule.',
-    consultationFeeInPerson: '',
-    consultationFeeVideo: '',
+    consultationFeeInPerson: '₹1',
+    consultationFeeVideo: '₹1',
     googleMapsEmbedUrl: '',
     cancellationPolicy:
-      'Please notify the clinic at 7095835048 ahead of your scheduled appointment time if you need to cancel, so the slot can be opened for another patient.',
+      'For cancellations made ahead of the appointment time (or if the clinic is unable to accommodate a confirmed slot), please contact 9440412613. Eligible pre-paid Razorpay bookings are refunded 100% to the original payment method within 5–7 working days.',
     reschedulingPolicy:
-      'Appointments may be rescheduled subject to available time slots. Please contact 7095835048 or coordinate with the practice team for a revised time.',
+      'Appointments may be rescheduled subject to available time slots without an extra fee when notified ahead of your visit. Please contact 9440412613 to revise your slot.',
   },
   consultations: {
     inPersonOverview:
-      'Visit the clinic in Srikakulam for a structured face-to-face clinical evaluation, physical examination, vital signs review, and personalized medical advice.',
+      'Visit the clinic in MVP Colony, Visakhapatnam for a structured face-to-face clinical evaluation, physical examination, vital signs review, and personalized medical advice.',
     onlineOverview:
       'Connect from anywhere through an encrypted private video consultation room for medical guidance, report reviews, chronic condition follow-ups, and ongoing care.',
   },
@@ -341,6 +341,72 @@ export async function seedDatabase(db: DbClient): Promise<void> {
       'INSERT INTO site_config (key, value_json, updated_at) VALUES (?, ?, ?)',
       ['main', JSON.stringify(DEFAULT_SITE_CONFIG), now]
     );
+  } else {
+    const row = await db.get<{ value_json: string }>(
+      'SELECT value_json FROM site_config WHERE key = ?',
+      ['main']
+    );
+    if (row?.value_json) {
+      try {
+        const cfg = JSON.parse(row.value_json);
+        let dirty = false;
+        if (String(cfg.doctor?.qualifications || '').includes('MBBS')) {
+          cfg.doctor.qualifications = DEFAULT_SITE_CONFIG.doctor.qualifications;
+          dirty = true;
+        }
+        if (String(cfg.doctor?.location || '').includes('Srikakulam')) {
+          cfg.doctor.location = DEFAULT_SITE_CONFIG.doctor.location;
+          dirty = true;
+        }
+        if (cfg.doctor?.phone === '7095835048') {
+          cfg.doctor.phone = DEFAULT_SITE_CONFIG.doctor.phone;
+          cfg.doctor.whatsappNumber = DEFAULT_SITE_CONFIG.doctor.whatsappNumber;
+          dirty = true;
+        }
+        if (String(cfg.doctor?.shortBio || '').includes('Srikakulam')) {
+          cfg.doctor.shortBio = DEFAULT_SITE_CONFIG.doctor.shortBio;
+          dirty = true;
+        }
+        if (String(cfg.doctor?.detailedBio || '').includes('MBBS')) {
+          cfg.doctor.detailedBio = DEFAULT_SITE_CONFIG.doctor.detailedBio;
+          dirty = true;
+        }
+        if (String(cfg.clinic?.clinicAddress || '').includes('Srikakulam') || String(cfg.clinic?.clinicAddress || '').includes('to be updated')) {
+          cfg.clinic.clinicName = DEFAULT_SITE_CONFIG.clinic.clinicName;
+          cfg.clinic.clinicAddress = DEFAULT_SITE_CONFIG.clinic.clinicAddress;
+          dirty = true;
+        }
+        if (String(cfg.clinic?.cancellationPolicy || '').includes('7095835048')) {
+          cfg.clinic.cancellationPolicy = DEFAULT_SITE_CONFIG.clinic.cancellationPolicy;
+          dirty = true;
+        }
+        if (String(cfg.clinic?.reschedulingPolicy || '').includes('7095835048')) {
+          cfg.clinic.reschedulingPolicy = DEFAULT_SITE_CONFIG.clinic.reschedulingPolicy;
+          dirty = true;
+        }
+        if (!cfg.clinic?.consultationFeeInPerson || (process.env.RAZORPAY_DEFAULT_FEE_INR === '1' && cfg.clinic?.consultationFeeInPerson === '₹500')) {
+          cfg.clinic.consultationFeeInPerson = DEFAULT_SITE_CONFIG.clinic.consultationFeeInPerson;
+          dirty = true;
+        }
+        if (!cfg.clinic?.consultationFeeVideo || (process.env.RAZORPAY_DEFAULT_FEE_INR === '1' && cfg.clinic?.consultationFeeVideo === '₹500')) {
+          cfg.clinic.consultationFeeVideo = DEFAULT_SITE_CONFIG.clinic.consultationFeeVideo;
+          dirty = true;
+        }
+        if (String(cfg.consultations?.inPersonOverview || '').includes('Srikakulam')) {
+          cfg.consultations.inPersonOverview = DEFAULT_SITE_CONFIG.consultations.inPersonOverview;
+          dirty = true;
+        }
+        if (dirty) {
+          await db.run('UPDATE site_config SET value_json = ?, updated_at = ? WHERE key = ?', [
+            JSON.stringify(cfg),
+            now,
+            'main',
+          ]);
+        }
+      } catch {
+        // Ignore malformed JSON
+      }
+    }
   }
 
   // 3. Availability settings

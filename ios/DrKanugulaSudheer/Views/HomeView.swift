@@ -23,7 +23,7 @@ struct HomeView: View {
                             Text("Hello, \(viewModel.patient?.fullName.split(separator: " ").first.map(String.init) ?? "Patient")")
                                 .font(.headline.bold())
                                 .foregroundStyle(ClinicTheme.primary)
-                            Text("Srikakulam • General Medicine")
+                            Text("Visakhapatnam • General Medicine")
                                 .font(.caption)
                                 .foregroundStyle(ClinicTheme.textMuted)
                         }
@@ -60,7 +60,7 @@ struct HomeView: View {
                             Text(viewModel.siteConfig.doctor.qualifications)
                                 .font(.caption.weight(.semibold))
                                 .foregroundStyle(ClinicTheme.secondary)
-                            Label("General Medicine • Srikakulam", systemImage: "mappin.and.ellipse")
+                            Label("MVP Colony • Visakhapatnam", systemImage: "mappin.and.ellipse")
                                 .font(.caption2)
                                 .foregroundStyle(ClinicTheme.textMuted)
                         }
@@ -204,7 +204,7 @@ struct HomeView: View {
                         PrincipleBox(icon: "heart.fill", title: "Patient First", subtitle: "Thoughtful, unrushed listening")
                         PrincipleBox(icon: "checkmark.shield.fill", title: "Verified Care", subtitle: "Evidence-aligned medicine")
                         PrincipleBox(icon: "clock.fill", title: "Live Slots", subtitle: "Real-time booking schedule")
-                        PrincipleBox(icon: "mappin.and.ellipse", title: "Srikakulam", subtitle: "Clinic & video appointments")
+                        PrincipleBox(icon: "mappin.and.ellipse", title: "Visakhapatnam", subtitle: "MVP Colony & video care")
                     }
                 }
 

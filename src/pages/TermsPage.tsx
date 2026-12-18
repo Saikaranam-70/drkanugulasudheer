@@ -1,4 +1,5 @@
 import React from 'react';
+import { Link } from 'react-router-dom';
 import { SEOHead } from '../components/SEOHead';
 import { useSiteConfig } from '../context/SiteConfigContext';
 
@@ -35,8 +36,19 @@ export const TermsPage: React.FC = () => {
             </section>
 
             <section className="space-y-2">
-              <h2 className="font-heading text-xl font-bold text-[#123C3A]">2. Cancellation Policy</h2>
+              <h2 className="font-heading text-xl font-bold text-[#123C3A]">2. Pre-Payment, Cancellation & Refund Policy</h2>
               <p>{config.clinic.cancellationPolicy}</p>
+              <p className="text-sm text-[#71817E]">
+                Full terms available on our{' '}
+                <Link to="/refund-policy" className="text-[#1C7770] font-semibold underline">
+                  Refund & Cancellation Policy
+                </Link>{' '}
+                and{' '}
+                <Link to="/pricing" className="text-[#1C7770] font-semibold underline">
+                  Consultation Fees
+                </Link>{' '}
+                pages.
+              </p>
             </section>
 
             <section className="space-y-2">

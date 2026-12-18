@@ -82,5 +82,19 @@ dependencies {
     // Reliable background notification sync even when app is closed
     implementation("androidx.work:work-runtime-ktx:2.10.0")
 
+    // Razorpay Official Android Checkout SDK (UPI, GPay, PhonePe, Cards, NetBanking)
+    implementation("com.razorpay:checkout:1.6.41")
+
     debugImplementation("androidx.compose.ui:ui-tooling")
+}
+
+configurations.all {
+    resolutionStrategy {
+        force(
+            "androidx.fragment:fragment:1.5.1",
+            "com.google.android.gms:play-services-base:18.5.0",
+            "com.google.android.gms:play-services-tasks:18.2.0",
+            "com.google.android.gms:play-services-basement:18.4.0",
+        )
+    }
 }

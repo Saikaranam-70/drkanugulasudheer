@@ -226,7 +226,7 @@ struct NativeVideoCallSheet: View {
                 Text("Dr. Kanugula Sudheer")
                     .font(.title3.bold())
                     .foregroundStyle(.white)
-                Text("MBBS, MD (General Medicine)")
+                Text("MD (General Medicine), FIAMS")
                     .font(.caption.weight(.medium))
                     .foregroundStyle(ClinicTheme.mintAccent)
                 Text(statusText)

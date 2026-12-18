@@ -141,7 +141,7 @@ object NotificationHelper {
         } else if (bookingRef.isNotBlank()) {
             builder.setSubText("Ref $bookingRef")
         } else {
-            builder.setSubText("90s • Dr. Kanugula Sudheer")
+            builder.setSubText("Plus Sixty • Dr. Kanugula Sudheer")
         }
 
         runCatching {

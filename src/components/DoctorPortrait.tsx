@@ -22,7 +22,7 @@ export const DoctorPortrait: React.FC<DoctorPortraitProps> = ({ variant, classNa
       >
         <UserRound className="h-14 w-14 text-[#1C7770]/60 mb-3" />
         <p className="text-sm font-medium text-[#123C3A]">Dr. Kanugula Sudheer</p>
-        <p className="text-xs text-[#71817E] mt-0.5">MBBS, MD (General Medicine)</p>
+        <p className="text-xs text-[#71817E] mt-0.5">MD (General Medicine), FIAMS</p>
       </div>
     );
   }
@@ -51,7 +51,7 @@ export const DoctorPortrait: React.FC<DoctorPortraitProps> = ({ variant, classNa
           <div className="relative overflow-hidden rounded-[22px] aspect-[4/4.2] sm:aspect-[5/5.1] bg-[#EDF3F1]">
             <img
               src="/images/doctor-profile.jpeg"
-              alt="Dr. Kanugula Sudheer, MBBS, MD (General Medicine), seated at his consultation desk"
+              alt="Dr. Kanugula Sudheer, MD (General Medicine), FIAMS, seated at his consultation desk"
               onError={() => setFailed(true)}
               className="h-full w-full object-cover object-[58%_20%] transition-transform duration-700"
               loading="eager"
@@ -83,11 +83,11 @@ export const DoctorPortrait: React.FC<DoctorPortraitProps> = ({ variant, classNa
                   Dr. Kanugula Sudheer
                 </p>
                 <p className="text-xs sm:text-sm text-[#B9E4D8] font-medium">
-                  MBBS, MD (General Medicine)
+                  MD (General Medicine), FIAMS
                 </p>
               </div>
               <span className="inline-flex items-center rounded-full bg-white/18 backdrop-blur-md px-3.5 py-1 text-xs font-semibold text-white border border-white/25">
-                Srikakulam
+                Visakhapatnam
               </span>
             </div>
           </div>
@@ -111,7 +111,7 @@ export const DoctorPortrait: React.FC<DoctorPortraitProps> = ({ variant, classNa
           </div>
           <div className="mt-3 px-2 pb-1 flex flex-wrap items-center justify-between gap-2 text-xs text-[#71817E]">
             <span className="font-medium text-[#123C3A]">Official Physician Portrait</span>
-            <span>General Medicine • Srikakulam, Andhra Pradesh</span>
+            <span>General Medicine • Visakhapatnam, Andhra Pradesh</span>
           </div>
         </div>
       </div>

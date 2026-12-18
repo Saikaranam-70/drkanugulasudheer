@@ -25,7 +25,7 @@ export const ContactPage: React.FC = () => {
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const whatsappNumber = (config.doctor.whatsappNumber || '917095835048').replace(/\D/g, '');
+  const whatsappNumber = (config.doctor.whatsappNumber || '919440412613').replace(/\D/g, '');
   const waHref = `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(
     'Hello Doctor, I would like to enquire about booking an appointment.'
   )}`;
@@ -57,8 +57,8 @@ export const ContactPage: React.FC = () => {
   return (
     <>
       <SEOHead
-        title={`Contact | ${config.doctor.name} — Srikakulam`}
-        description={`Contact ${config.doctor.name} in ${config.doctor.location}. Call ${config.doctor.phone}, connect on WhatsApp, or submit an enquiry online.`}
+        title={`Contact | ${config.doctor.name} — Visakhapatnam`}
+        description={`Contact ${config.doctor.name} at Kaveraa Nilayam, MVP Colony, Visakhapatnam. Call ${config.doctor.phone}, connect on WhatsApp, or submit an enquiry online.`}
       />
 
       <section className="bg-[#F8FAF9] border-b border-[#123C3A]/10 py-14 sm:py-20">
@@ -71,7 +71,7 @@ export const ContactPage: React.FC = () => {
               Get in Touch
             </h1>
             <p className="text-base sm:text-lg text-[#71817E]">
-              Reach out for appointment enquiries, consultation guidance, or clinic visit information in Srikakulam.
+              Reach out for appointment enquiries, consultation guidance, or clinic visit information in MVP Colony, Visakhapatnam.
             </p>
           </div>
         </div>
@@ -145,10 +145,10 @@ export const ContactPage: React.FC = () => {
                 <div className="p-8 text-center space-y-2 h-64 flex flex-col items-center justify-center">
                   <MapPin className="h-8 w-8 text-[#1C7770]" />
                   <p className="font-heading text-base font-bold text-[#123C3A]">
-                    Srikakulam, Andhra Pradesh, India
+                    Kaveraa Nilayam, MVP Colony, Visakhapatnam
                   </p>
                   <p className="text-xs text-[#71817E] max-w-xs">
-                    Google Maps embed placeholder — exact clinic coordinates can be added anytime via the Admin Dashboard.
+                    1st Line behind TTD Kalyan Mandapam, MVP Colony, Visakhapatnam (Vizag), Andhra Pradesh.
                   </p>
                 </div>
               )}

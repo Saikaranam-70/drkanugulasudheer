@@ -92,8 +92,8 @@ export const HomePage: React.FC = () => {
   return (
     <>
       <SEOHead
-        title={`${config.doctor.name} | ${config.doctor.qualifications} — Srikakulam`}
-        description={`Consult ${config.doctor.name}, ${config.doctor.qualifications} in ${config.doctor.location}. Book in-person clinic visits or secure online video consultations.`}
+        title={`Plus Sixty — ${config.doctor.name} | ${config.doctor.qualifications} — Visakhapatnam`}
+        description={`Consult ${config.doctor.name}, ${config.doctor.qualifications} at Kaveraa Nilayam, MVP Colony, Visakhapatnam. Senior citizens deserve personal attention. Book clinic visits or video consultations.`}
       />
 
       {/* B. HERO SECTION */}
@@ -119,16 +119,16 @@ export const HomePage: React.FC = () => {
                   >
                       <div className="inline-flex items-center gap-2 rounded-full bg-[#E3F3EE] px-4 py-1.5 text-[11px] font-bold tracking-[0.14em] uppercase text-[#1C7770]">
                         <span className="h-1.5 w-1.5 rounded-full bg-[#1C7770]" />
-                        GENERAL MEDICINE SPECIALIST
+                        PLUS SIXTY • GENERAL MEDICINE
                       </div>
 
                         <h1 className="font-heading text-4xl sm:text-5xl lg:text-[56px] font-extrabold leading-[1.08] tracking-tight text-[#12262D]">
-                          Your Health Deserves{' '}
+                          Senior Citizens Deserve{' '}
                           <span className="text-[#1C7770]">Personal</span> Attention.
                         </h1>
 
                           <p className="text-base sm:text-lg leading-relaxed text-[#5C6F6C] max-w-xl">
-                            Expert medical guidance and patient-focused care to help you make informed decisions about your health.
+                            Assists senior citizens with chronic metabolic conditions through thoughtful, patient-focused care in Visakhapatnam and online.
                           </p>
 
                               {/* Signature Horizontal Doctor Identity Card */}
@@ -412,7 +412,7 @@ export const HomePage: React.FC = () => {
                                                 <div className="space-y-3">
                                                     <div className="inline-flex items-center gap-2 rounded-full bg-[#E8F5F1] px-3.5 py-1 text-xs font-semibold text-[#123C3A]">
                                                       <MapPin className="h-3.5 w-3.5 text-[#1C7770]" />
-                                                      Srikakulam Clinic Visit
+                                                      Visakhapatnam Clinic Visit
                                                     </div>
                                                     <h3 className="font-heading text-2xl font-bold text-[#123C3A]">
                                                       In-Person Consultation
@@ -582,7 +582,7 @@ export const HomePage: React.FC = () => {
                                                   Taking care of your health starts with the right consultation.
                                                 </h2>
                                                 <p className="text-sm sm:text-base text-white/80">
-                                                  Schedule an in-person clinic appointment in Srikakulam or book a private online video consultation with Dr. Kanugula Sudheer.
+                                                  Schedule an in-person clinic appointment in MVP Colony, Visakhapatnam or book a private online video consultation with Dr. Kanugula Sudheer.
                                                 </p>
                                                 <div className="pt-2">
                                                   <Link

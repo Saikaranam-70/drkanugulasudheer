@@ -22,19 +22,25 @@ export const BrandMonogram: React.FC<BrandMonogramProps> = ({ variant = 'dark', 
       <rect width="64" height="64" rx="16" fill={bg} />
       <rect x="4" y="4" width="56" height="56" rx="13" stroke={borderStroke} strokeWidth="1.5" />
       <path
-        d="M18 20V44M18 32L29 20M22 28L30 44"
+        d="M23.2 24.2C21.8 22.3 19.8 21.8 18 22C14.2 22.4 12.5 26.5 12.5 32.5V37.5C12.5 41.2 15.2 44 18.5 44C21.8 44 24.5 41.2 24.5 37.5C24.5 33.8 21.8 31 18.5 31C15.2 31 12.5 33.8 12.5 37.5"
         stroke={strokeMain}
-        strokeWidth="2.6"
+        strokeWidth="2.9"
         strokeLinecap="round"
         strokeLinejoin="round"
       />
       <path
-        d="M45 24.5C45 21.8 42.6 20 39.5 20C36.3 20 34 22 34 24.7C34 27.6 36.4 28.9 39.8 30.1C43.3 31.3 45.6 32.7 45.6 36.2C45.6 39.7 42.8 42 39.2 42C36.1 42 33.8 40.3 33.2 37.8"
+        d="M34 22C37.3 22 40 24.7 40 28V38C40 41.3 37.3 44 34 44C30.7 44 28 41.3 28 38V28C28 24.7 30.7 22 34 22Z"
+        stroke={strokeMain}
+        strokeWidth="2.9"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M48.5 20.3V28.7M44.3 24.5H52.7"
         stroke={accent}
-        strokeWidth="2.6"
+        strokeWidth="2.8"
         strokeLinecap="round"
       />
-      <circle cx="48" cy="17" r="2.5" fill={accent} />
     </svg>
   );
 };

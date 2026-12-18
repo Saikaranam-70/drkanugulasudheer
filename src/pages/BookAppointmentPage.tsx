@@ -17,7 +17,37 @@ import { CalendarPicker } from '../components/CalendarPicker';
 import { SEOHead } from '../components/SEOHead';
 import { useSiteConfig } from '../context/SiteConfigContext';
 import { api } from '../services/api';
-import { CalendarDayStatus, ConsultationType, SlotInfo } from '../types';
+import { CalendarDayStatus, ConsultationType, PaymentPublicConfig, SlotInfo } from '../types';
+
+declare global {
+  interface Window {
+    Razorpay?: new (options: Record<string, unknown>) => {
+      open: () => void;
+      on: (event: string, cb: (res: { error?: { description?: string } }) => void) => void;
+    };
+  }
+}
+
+function loadRazorpayScript(): Promise<boolean> {
+  return new Promise((resolve) => {
+    if (window.Razorpay) {
+      resolve(true);
+      return;
+    }
+    const existing = document.querySelector<HTMLScriptElement>('script[src="https://checkout.razorpay.com/v1/checkout.js"]');
+    if (existing) {
+      existing.addEventListener('load', () => resolve(true));
+      existing.addEventListener('error', () => resolve(false));
+      return;
+    }
+    const script = document.createElement('script');
+    script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+    script.async = true;
+    script.onload = () => resolve(true);
+    script.onerror = () => resolve(false);
+    document.body.appendChild(script);
+  });
+}
 
 function getInitialMonthStr(): string {
   const now = new Date();
@@ -75,6 +105,11 @@ export const BookAppointmentPage: React.FC = () => {
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [payConfig, setPayConfig] = useState<PaymentPublicConfig | null>(null);
+
+  useEffect(() => {
+    api.getPaymentConfig().then(setPayConfig).catch(() => {});
+  }, []);
 
   // Fetch calendar availability whenever consultationType or month changes
   useEffect(() => {
@@ -180,10 +215,97 @@ export const BookAppointmentPage: React.FC = () => {
     }
   };
 
+  const activeFeeInr = payConfig
+    ? consultationType === 'online_video'
+      ? payConfig.videoFeeInr
+      : payConfig.inPersonFeeInr
+    : 1;
+  const requiresOnlinePayment = Boolean(payConfig?.enabled && activeFeeInr > 0);
+
   const handleConfirmBooking = async () => {
     setSubmitting(true);
     setError(null);
     try {
+      if (requiresOnlinePayment) {
+        const sdkLoaded = await loadRazorpayScript();
+        if (!sdkLoaded || !window.Razorpay) {
+          throw new Error('Unable to load Razorpay Checkout. Check your internet connection and retry.');
+        }
+
+        const order = await api.createPaymentOrder({
+          consultationType,
+          appointmentDate: selectedDate,
+          timeSlot: selectedSlot,
+          patientName: patientName.trim(),
+          patientPhone: patientPhone.trim(),
+          patientEmail: patientEmail.trim() || undefined,
+        });
+
+        await new Promise<void>((resolve, reject) => {
+          const rzp = new window.Razorpay!({
+            key: order.keyId,
+            amount: order.amountPaise,
+            currency: order.currency,
+            name: order.clinicName || 'Plus Sixty — Dr. Kanugula Sudheer',
+            description:
+              consultationType === 'online_video'
+                ? `Online Video Consultation (${selectedDate})`
+                : `Visakhapatnam Clinic Visit (${selectedDate})`,
+            order_id: order.orderId,
+            prefill: {
+              name: patientName.trim(),
+              contact: patientPhone.trim(),
+              email: patientEmail.trim() || undefined,
+            },
+            theme: { color: '#123C3A' },
+            modal: {
+              ondismiss: () => {
+                setSubmitting(false);
+                resolve();
+              },
+            },
+            handler: async (resp: {
+              razorpay_order_id?: string;
+              razorpay_payment_id?: string;
+              razorpay_signature?: string;
+            }) => {
+              try {
+                const verified = await api.verifyAndBookPayment({
+                  consultationType,
+                  appointmentDate: selectedDate,
+                  timeSlot: selectedSlot,
+                  patientName: patientName.trim(),
+                  patientPhone: patientPhone.trim(),
+                  patientEmail: patientEmail.trim() || undefined,
+                  patientAge: Number(patientAge),
+                  patientGender,
+                  reason: reason.trim(),
+                  visitType,
+                  razorpayOrderId: resp.razorpay_order_id || order.orderId,
+                  razorpayPaymentId: resp.razorpay_payment_id || '',
+                  razorpaySignature: resp.razorpay_signature || '',
+                });
+                const appt = verified.appointment;
+                navigate(
+                  `/appointment-confirmation?ref=${encodeURIComponent(appt.bookingRef)}&sig=${encodeURIComponent(
+                    appt.lookupSig || ''
+                  )}`
+                );
+                resolve();
+              } catch (err) {
+                reject(err);
+              }
+            },
+          });
+
+          rzp.on('payment.failed', (failed: { error?: { description?: string } }) => {
+            reject(new Error(failed?.error?.description || 'Payment was not completed. Please try again.'));
+          });
+          rzp.open();
+        });
+        return;
+      }
+
       const res = await api.createAppointment({
         consultationType,
         appointmentDate: selectedDate,
@@ -214,7 +336,7 @@ export const BookAppointmentPage: React.FC = () => {
     <>
       <SEOHead
         title={`Book Appointment | ${config.doctor.name}`}
-        description={`Schedule an in-person clinic visit in Srikakulam or an online video consultation with ${config.doctor.name}.`}
+        description={`Schedule an in-person clinic visit in MVP Colony, Visakhapatnam or an online video consultation with ${config.doctor.name}.`}
       />
 
       <section className="bg-[#F8FAF9] py-10 sm:py-16 min-h-[82vh]">
@@ -307,7 +429,7 @@ export const BookAppointmentPage: React.FC = () => {
                       </h3>
                     </div>
                     <p className="text-sm text-[#71817E] leading-relaxed">
-                      Visit the clinic in Srikakulam for a face-to-face physical examination and medical consultation.
+                      Visit the clinic at Kaveraa Nilayam, MVP Colony, Visakhapatnam for a face-to-face physical examination and medical consultation.
                     </p>
                   </div>
                   <div className="flex items-center justify-between pt-2 border-t border-[#123C3A]/10 text-sm font-semibold text-[#123C3A]">
@@ -712,11 +834,18 @@ export const BookAppointmentPage: React.FC = () => {
                   </div>
                 </div>
 
-                <div className="rounded-2xl bg-[#F8FAF9] p-4 hairline-border flex items-start gap-3 text-xs text-[#71817E]">
-                  <ShieldCheck className="h-5 w-5 text-[#1C7770] shrink-0" />
-                  <p>
-                    Your booking request is verified against real-time slot availability. Once submitted, the clinic confirms your slot and activates online video access when applicable.
-                  </p>
+                <div className="rounded-2xl bg-[#F8FAF9] p-4 hairline-border flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-[#71817E]">
+                  <div className="flex items-start gap-3">
+                    <ShieldCheck className="h-5 w-5 text-[#1C7770] shrink-0" />
+                    <p>
+                      {requiresOnlinePayment
+                        ? `Secure online pre-payment of ₹${activeFeeInr} via Razorpay (UPI, Cards, NetBanking). Eligible cancellations are refunded 100% within 5–7 working days.`
+                        : 'Your booking request is verified against real-time slot availability. Once submitted, the clinic confirms your slot and activates online video access when applicable.'}
+                    </p>
+                  </div>
+                  <span className="font-heading text-base font-extrabold text-[#123C3A] shrink-0">
+                    Fee: ₹{activeFeeInr}
+                  </span>
                 </div>
 
                 <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-2">
@@ -736,11 +865,15 @@ export const BookAppointmentPage: React.FC = () => {
                     {submitting ? (
                       <>
                         <Loader2 className="h-4 w-4 animate-spin" />
-                        <span>Confirming Booking...</span>
+                        <span>{requiresOnlinePayment ? 'Processing Payment...' : 'Confirming Booking...'}</span>
                       </>
                     ) : (
                       <>
-                        <span>Confirm Appointment</span>
+                        <span>
+                          {requiresOnlinePayment
+                            ? `Pay ₹${activeFeeInr} & Confirm Appointment`
+                            : 'Confirm Appointment'}
+                        </span>
                         <ArrowRight className="h-4 w-4 text-[#B9E4D8]" />
                       </>
                     )}

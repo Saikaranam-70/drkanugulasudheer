@@ -353,7 +353,7 @@ export const AdminPage: React.FC = () => {
                         ? 'Patient Contact Messages'
                         : `${activeTab} Management`}
               </h1>
-              <p className="text-xs text-slate-500">Dr. Kanugula Sudheer • MBBS, MD (General Medicine)</p>
+              <p className="text-xs text-slate-500">Dr. Kanugula Sudheer • MD (General Medicine), FIAMS</p>
             </div>
           </div>
 

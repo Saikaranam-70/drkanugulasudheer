@@ -80,6 +80,8 @@ import com.drsudheer.clinic.ui.theme.ThemePreference
 private enum class LegalDocType {
     PRIVACY,
     TERMS,
+    REFUND,
+    PRICING,
     TELEMEDICINE,
     EMERGENCY,
     CLINIC_INFO,
@@ -425,7 +427,15 @@ fun ProfileScreen(
                     activeDoc = LegalDocType.TERMS
                 }
                 HorizontalDivider(color = c.hairline, modifier = Modifier.padding(horizontal = 16.dp))
-                SettingsRow(Icons.Rounded.SupportAgent, "Patient Support", "Call ${uiState.siteConfig.doctor.phone} • Srikakulam") {
+                SettingsRow(Icons.Rounded.Description, "Refund & Cancellation Policy", "Pre-payment & 5–7 day Razorpay refund SLA") {
+                    activeDoc = LegalDocType.REFUND
+                }
+                HorizontalDivider(color = c.hairline, modifier = Modifier.padding(horizontal = 16.dp))
+                SettingsRow(Icons.Rounded.Description, "Consultation Fees & Pricing", "Clinic Visit & Video Consultation fees (INR)") {
+                    activeDoc = LegalDocType.PRICING
+                }
+                HorizontalDivider(color = c.hairline, modifier = Modifier.padding(horizontal = 16.dp))
+                SettingsRow(Icons.Rounded.SupportAgent, "Patient Support", "Call ${uiState.siteConfig.doctor.phone} • Visakhapatnam") {
                     context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:${uiState.siteConfig.doctor.phone}")))
                 }
             }
@@ -599,6 +609,8 @@ private fun LegalDocumentDialog(
     val docTitle = when (doc) {
         LegalDocType.PRIVACY -> "Privacy Policy"
         LegalDocType.TERMS -> "Terms & Conditions"
+        LegalDocType.REFUND -> "Refund & Cancellation Policy"
+        LegalDocType.PRICING -> "Consultation Fees & Pricing"
         LegalDocType.TELEMEDICINE -> "Telemedicine & Video Consent"
         LegalDocType.EMERGENCY -> "Medical Emergency Disclaimer"
         LegalDocType.CLINIC_INFO -> "Physician & Clinic Details"
@@ -607,15 +619,26 @@ private fun LegalDocumentDialog(
     val sections: List<Pair<String, String>> = when (doc) {
         LegalDocType.PRIVACY -> listOf(
             "1. Information Collected" to "We collect your email address for OTP authentication, and your full name, mobile number, age, gender, optional blood group, city, and consultation reason to schedule and manage consultations with ${uiState.siteConfig.doctor.name}.",
-            "2. Purpose & Storage" to "Your data is used strictly for appointment scheduling, private video room verification, and clinic administration.",
+            "2. Payments & PCI-DSS Security" to "Online pre-payments are processed securely through Razorpay. Plus Sixty never stores card numbers, CVV, or UPI PINs on this device or clinic servers.",
             "3. Video & Audio Privacy" to "Online video consultations use encrypted WebRTC peer-to-peer transport inside the app and are not recorded.",
-            "4. Patient Rights (DPDP Act 2023)" to "You may update or permanently delete your account anytime inside Profile -> Delete Account & Data.",
+            "4. Patient Rights (DPDP Act 2023)" to "You may update or permanently delete your account anytime inside Profile -> Delete Account & Data, or online at ${BuildConfig.WEB_BASE_URL}/delete-account.",
         )
         LegalDocType.TERMS -> listOf(
             "1. Appointment Booking" to "Booking a slot submits a consultation request confirmed by the clinic according to live availability.",
             "2. Cancellation Policy" to uiState.siteConfig.clinic.cancellationPolicy.ifBlank { "Please cancel via My Visits or notify ${uiState.siteConfig.doctor.phone} prior to your slot." },
             "3. Rescheduling Policy" to uiState.siteConfig.clinic.reschedulingPolicy.ifBlank { "Appointments may be rescheduled subject to open slots by contacting ${uiState.siteConfig.doctor.phone}." },
             "4. Online Video Conditions" to "Online consultations are intended for non-emergency guidance, report reviews, and follow-ups.",
+        )
+        LegalDocType.REFUND -> listOf(
+            "1. Pre-Paid Consultations" to "Online pre-payments in INR via Razorpay immediately reserve your consultation slot pending clinic confirmation.",
+            "2. Clinic Cancellation = 100% Refund" to "If the clinic declines or cancels a pre-paid appointment, a full refund is initiated automatically back to your original UPI, card, or bank account.",
+            "3. Processing Timeline" to "Refunds are processed strictly to the original payment method within 5–7 working days via Razorpay.",
+            "4. Payment Support" to "For billing or refund queries, contact ${uiState.siteConfig.doctor.phone} (${uiState.siteConfig.clinic.clinicAddress}).",
+        )
+        LegalDocType.PRICING -> listOf(
+            "In-Person Clinic Visit (Visakhapatnam)" to "${uiState.siteConfig.clinic.consultationFeeInPerson.ifBlank { "₹${uiState.paymentConfig.inPersonFeeInr}" }} per visit at ${uiState.siteConfig.clinic.clinicAddress}.",
+            "Online Video Consultation" to "${uiState.siteConfig.clinic.consultationFeeVideo.ifBlank { "₹${uiState.paymentConfig.videoFeeInr}" }} per consultation inside encrypted native video rooms.",
+            "Accepted Payment Methods" to "UPI (GPay, PhonePe, Paytm, BHIM), Debit/Credit Cards, and NetBanking powered by Razorpay.",
         )
         LegalDocType.TELEMEDICINE -> listOf(
             "Telemedicine Practice Guidelines (India)" to "Remote video consultations are provided in alignment with Indian Telemedicine Practice Guidelines.",

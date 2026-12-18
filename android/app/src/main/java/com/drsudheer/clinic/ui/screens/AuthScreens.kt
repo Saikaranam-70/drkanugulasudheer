@@ -94,7 +94,7 @@ fun WelcomeScreen(onContinue: () -> Unit) {
                 BrandMonogram(size = 44.dp, darkBackground = !c.isDark)
                 Column {
                     Text(
-                        text = "90s",
+                        text = "Plus Sixty",
                         style = MaterialTheme.typography.titleLarge,
                         color = c.textPrimary,
                         fontWeight = FontWeight.ExtraBold,
@@ -156,7 +156,7 @@ fun WelcomeScreen(onContinue: () -> Unit) {
                             )
                         }
                         Text(
-                            text = "MBBS, MD (General Medicine)",
+                            text = "MD (General Medicine), FIAMS",
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = c.secondary,
@@ -166,7 +166,7 @@ fun WelcomeScreen(onContinue: () -> Unit) {
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             Icon(Icons.Rounded.LocationOn, contentDescription = null, tint = c.textMuted, modifier = Modifier.size(13.dp))
-                            Text("Srikakulam, Andhra Pradesh", fontSize = 12.sp, color = c.textMuted)
+                            Text("MVP Colony, Visakhapatnam", fontSize = 12.sp, color = c.textMuted)
                         }
                     }
                 }
@@ -174,12 +174,12 @@ fun WelcomeScreen(onContinue: () -> Unit) {
 
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "Personal Care,\nAt Your Fingertips.",
+                    text = "Senior Citizens Deserve\nPersonal Attention.",
                     style = MaterialTheme.typography.displaySmall,
                     color = c.textPrimary,
                 )
                 Text(
-                    text = "Sign in or register quickly with your email to schedule clinic visits, join in-app video consultations, and manage your health records.",
+                    text = "Assists senior citizens with chronic metabolic conditions. Schedule Visakhapatnam clinic visits or join in-app video consultations.",
                     style = MaterialTheme.typography.bodyLarge,
                     color = c.textMuted,
                 )
@@ -536,7 +536,7 @@ fun PersonalDetailsScreen(
     var ageText by remember { mutableStateOf("") }
     var gender by remember { mutableStateOf("Male") }
     var bloodGroup by remember { mutableStateOf("") }
-    var city by remember { mutableStateOf("Srikakulam") }
+    var city by remember { mutableStateOf("Visakhapatnam") }
 
     val genders = listOf("Male", "Female", "Other")
     val bloodGroups = listOf("A+", "A-", "B+", "B-", "O+", "O-", "AB+", "AB-")

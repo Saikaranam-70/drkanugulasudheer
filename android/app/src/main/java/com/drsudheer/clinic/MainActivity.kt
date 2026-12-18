@@ -1,7 +1,9 @@
 package com.drsudheer.clinic
 
 import android.Manifest
+import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -82,16 +84,22 @@ import com.drsudheer.clinic.ui.screens.WelcomeScreen
 import com.drsudheer.clinic.ui.theme.BrandMonogram
 import com.drsudheer.clinic.ui.theme.ClinicTheme
 import com.drsudheer.clinic.ui.theme.DrSudheerTheme
+import com.razorpay.Checkout
+import com.razorpay.PaymentData
+import com.razorpay.PaymentResultWithDataListener
 
-class MainActivity : ComponentActivity() {
+class MainActivity : ComponentActivity(), PaymentResultWithDataListener {
     private val pendingNotificationRoute = mutableStateOf<String?>(null)
+    private var attachedViewModel: MainViewModel? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        runCatching { Checkout.preload(applicationContext) }
         pendingNotificationRoute.value = intent?.getStringExtra(NotificationHelper.EXTRA_TARGET_TAB)
         setContent {
             val vm: MainViewModel = viewModel()
+            attachedViewModel = vm
             val uiState by vm.uiState.collectAsState()
             val route by pendingNotificationRoute
             DrSudheerTheme(themePreference = uiState.themePreference) {
@@ -110,6 +118,18 @@ class MainActivity : ComponentActivity() {
         intent.getStringExtra(NotificationHelper.EXTRA_TARGET_TAB)?.let { target ->
             pendingNotificationRoute.value = target
         }
+    }
+
+    override fun onPaymentSuccess(razorpayPaymentId: String?, paymentData: PaymentData?) {
+        attachedViewModel?.onRazorpayPaymentSuccess(
+            orderId = paymentData?.orderId,
+            paymentId = razorpayPaymentId ?: paymentData?.paymentId,
+            signature = paymentData?.signature,
+        )
+    }
+
+    override fun onPaymentError(code: Int, description: String?, paymentData: PaymentData?) {
+        attachedViewModel?.onRazorpayPaymentError(code, description)
     }
 }
 
@@ -164,6 +184,7 @@ fun ClinicAppRoot(
                 if (uiState.authStage == AuthStage.AUTHENTICATED) {
                     viewModel.refreshNotifications(postSystemAlerts = true)
                     viewModel.refreshAppointments()
+                    viewModel.refreshPaymentConfig()
                 }
             }
         }
@@ -226,7 +247,7 @@ fun ClinicAppRoot(
                 ) {
                     BrandMonogram(size = 64.dp, darkBackground = !c.isDark)
                     Text(
-                        text = "90s",
+                        text = "Plus Sixty",
                         style = MaterialTheme.typography.headlineMedium,
                         fontWeight = FontWeight.ExtraBold,
                         color = c.textPrimary,

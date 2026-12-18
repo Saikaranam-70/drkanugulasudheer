@@ -87,14 +87,15 @@ struct BrandMonogram: View {
                         .padding(size * 0.07)
                 )
 
-            Text("KS")
-                .font(.system(size: size * 0.36, weight: .bold, design: .rounded))
-                .foregroundStyle(darkBackground ? .white : ClinicTheme.textPrimary)
-
-            Circle()
-                .fill(darkBackground ? ClinicTheme.mintAccent : ClinicTheme.secondary)
-                .frame(width: size * 0.09, height: size * 0.09)
-                .offset(x: size * 0.24, y: -size * 0.22)
+            HStack(alignment: .top, spacing: 1) {
+                Text("60")
+                    .font(.system(size: size * 0.34, weight: .bold, design: .rounded))
+                    .foregroundStyle(darkBackground ? .white : ClinicTheme.textPrimary)
+                Text("+")
+                    .font(.system(size: size * 0.24, weight: .heavy, design: .rounded))
+                    .foregroundStyle(darkBackground ? ClinicTheme.mintAccent : ClinicTheme.secondary)
+                    .offset(y: -size * 0.04)
+            }
         }
         .frame(width: size, height: size)
     }

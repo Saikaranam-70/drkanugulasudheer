@@ -4,7 +4,7 @@ import { useSiteConfig } from '../context/SiteConfigContext';
 
 export const FloatingWhatsApp: React.FC = () => {
   const { config } = useSiteConfig();
-  const whatsappNumber = (config.doctor.whatsappNumber || '917095835048').replace(/\D/g, '');
+  const whatsappNumber = (config.doctor.whatsappNumber || '919440412613').replace(/\D/g, '');
   const text = encodeURIComponent('Hello Doctor, I would like to enquire about booking an appointment.');
   const href = `https://wa.me/${whatsappNumber}?text=${text}`;
 

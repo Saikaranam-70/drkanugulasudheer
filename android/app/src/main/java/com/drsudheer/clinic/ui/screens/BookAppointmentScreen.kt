@@ -1,5 +1,8 @@
 package com.drsudheer.clinic.ui.screens
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -54,6 +57,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -86,6 +90,7 @@ fun BookAppointmentScreen(
     onViewMyVisits: () -> Unit,
 ) {
     val c = ClinicTheme.colors
+    val context = LocalContext.current
     val patient = uiState.patient
     var currentStep by remember { mutableIntStateOf(1) }
 
@@ -134,12 +139,27 @@ fun BookAppointmentScreen(
                         Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = c.secondary, modifier = Modifier.size(38.dp))
                     }
                     Surface(shape = RoundedCornerShape(50), color = c.mintSoft) {
+                        val statusLabel = if (booked.status == "confirmed") "BOOKED" else booked.status.uppercase()
                         Text(
-                            text = "STATUS: ${booked.status.uppercase()}",
+                            text = "STATUS: $statusLabel",
                             color = c.textPrimary,
                             style = MaterialTheme.typography.labelSmall,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
                         )
+                    }
+                    if (booked.paymentStatus == "paid") {
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = Color(0xFF0D9488).copy(alpha = 0.14f),
+                        ) {
+                            Text(
+                                text = "PAID ₹${booked.paymentAmountInr} • RAZORPAY",
+                                color = Color(0xFF0D9488),
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 11.sp,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                            )
+                        }
                     }
                     Text("Appointment Booked", style = MaterialTheme.typography.headlineMedium, color = c.textPrimary)
                     Text(
@@ -227,8 +247,8 @@ fun BookAppointmentScreen(
                 Text("How would you like to consult Dr. Kanugula Sudheer?", style = MaterialTheme.typography.bodyLarge, color = c.textMuted)
 
                 StepperModeCard(
-                    title = "In-Person Clinic Visit",
-                    description = "Visit the clinic in Srikakulam for a direct physical examination and consultation.",
+                    title = "Visakhapatnam Clinic Visit",
+                    description = "Visit Kaveraa Nilayam, 1st Line behind TTD Kalyan Mandapam, MVP Colony, Visakhapatnam. Fee: ₹${uiState.paymentConfig.inPersonFeeInr}",
                     icon = Icons.Rounded.LocationOn,
                     selected = uiState.bookingMode == "in_person",
                     onClick = { viewModel.loadCalendar("in_person", uiState.bookingMonth) },
@@ -236,7 +256,7 @@ fun BookAppointmentScreen(
 
                 StepperModeCard(
                     title = "Online Video Consultation",
-                    description = "Consult remotely inside a private in-app video room for follow-ups and lab reviews.",
+                    description = "Consult remotely inside a private in-app video room for follow-ups and lab reviews. Fee: ₹${uiState.paymentConfig.videoFeeInr}",
                     icon = Icons.Rounded.VideoCall,
                     selected = uiState.bookingMode == "online_video",
                     onClick = { viewModel.loadCalendar("online_video", uiState.bookingMonth) },
@@ -520,12 +540,32 @@ fun BookAppointmentScreen(
                     SummaryRow("Mobile", patientPhone)
                     SummaryRow("Visit Type", visitType)
                     SummaryRow("Reason", reason)
+                    val activeFee = if (uiState.bookingMode == "online_video") {
+                        uiState.paymentConfig.videoFeeInr
+                    } else {
+                        uiState.paymentConfig.inPersonFeeInr
+                    }
+                    if (activeFee > 0) {
+                        HorizontalDivider(color = c.hairline)
+                        SummaryRow(
+                            "Consultation Fee",
+                            if (uiState.paymentConfig.enabled) "₹$activeFee (Razorpay Pre-Pay)" else "₹$activeFee",
+                        )
+                    }
                 }
             }
 
+            val feeInr = if (uiState.bookingMode == "online_video") {
+                uiState.paymentConfig.videoFeeInr
+            } else {
+                uiState.paymentConfig.inPersonFeeInr
+            }
+            val payNow = uiState.paymentConfig.enabled && feeInr > 0
+
             PrimaryClinicButton(
                 onClick = {
-                    viewModel.submitBooking(
+                    viewModel.startBookingOrRazorpay(
+                        activity = context.findBookActivity(),
                         patientName = patientName,
                         patientPhone = patientPhone,
                         patientAge = patientAge.toIntOrNull() ?: 30,
@@ -541,11 +581,22 @@ fun BookAppointmentScreen(
                 if (uiState.bookingLoading) {
                     CircularProgressIndicator(color = SurfaceWhite, modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
                 } else {
-                    Text("Confirm Appointment", color = SurfaceWhite, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    Text(
+                        text = if (payNow) "Pay ₹$feeInr & Confirm" else "Confirm Appointment",
+                        color = SurfaceWhite,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.sp,
+                    )
                 }
             }
         }
     }
+}
+
+private tailrec fun Context.findBookActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findBookActivity()
+    else -> null
 }
 
 @Composable

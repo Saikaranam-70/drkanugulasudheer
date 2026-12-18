@@ -333,42 +333,33 @@ fun BrandMonogram(size: Dp = 44.dp, darkBackground: Boolean = true) {
         )
 
         val strokeWidth = w * 0.048f
-        val px: (Float) -> Float = { x -> w * (0.5f + ((x - 32.15f) / 64f) * 1.02f) }
-        val py: (Float) -> Float = { y -> h * (0.5f + ((y - 31.6f) / 64f) * 1.02f) }
+        val px: (Float) -> Float = { x -> w * (0.5f + ((x - 32.6f) / 64f) * 1.02f) }
+        val py: (Float) -> Float = { y -> h * (0.5f + ((y - 32.5f) / 64f) * 1.02f) }
 
-        val nineBowl = Path().apply {
-            moveTo(px(24.0f), py(26.5f))
-            cubicTo(px(24.0f), py(22.9f), px(21.3f), py(20.0f), px(18.0f), py(20.0f))
-            cubicTo(px(14.7f), py(20.0f), px(12.0f), py(22.9f), px(12.0f), py(26.5f))
-            cubicTo(px(12.0f), py(30.1f), px(14.7f), py(33.0f), px(18.0f), py(33.0f))
-            cubicTo(px(21.3f), py(33.0f), px(24.0f), py(30.3f), px(24.0f), py(26.5f))
+        val sixPath = Path().apply {
+            moveTo(px(23.2f), py(24.2f))
+            cubicTo(px(21.8f), py(22.3f), px(19.8f), py(21.8f), px(18.0f), py(22.0f))
+            cubicTo(px(14.2f), py(22.4f), px(12.5f), py(26.5f), px(12.5f), py(32.5f))
+            lineTo(px(12.5f), py(37.5f))
+            cubicTo(px(12.5f), py(41.2f), px(15.2f), py(44.0f), px(18.5f), py(44.0f))
+            cubicTo(px(21.8f), py(44.0f), px(24.5f), py(41.2f), px(24.5f), py(37.5f))
+            cubicTo(px(24.5f), py(33.8f), px(21.8f), py(31.0f), px(18.5f), py(31.0f))
+            cubicTo(px(15.2f), py(31.0f), px(12.5f), py(33.8f), px(12.5f), py(37.5f))
         }
         drawPath(
-            path = nineBowl,
-            color = mainStroke,
-            style = Stroke(width = strokeWidth, cap = StrokeCap.Round, join = StrokeJoin.Round),
-        )
-
-        val nineTail = Path().apply {
-            moveTo(px(24.0f), py(26.5f))
-            lineTo(px(24.0f), py(34.0f))
-            cubicTo(px(24.0f), py(39.5f), px(20.8f), py(43.0f), px(16.2f), py(43.0f))
-            cubicTo(px(14.6f), py(43.0f), px(13.3f), py(42.4f), px(12.6f), py(41.6f))
-        }
-        drawPath(
-            path = nineTail,
+            path = sixPath,
             color = mainStroke,
             style = Stroke(width = strokeWidth, cap = StrokeCap.Round, join = StrokeJoin.Round),
         )
 
         val zeroPath = Path().apply {
-            moveTo(px(33.5f), py(20.0f))
-            cubicTo(px(36.8f), py(20.0f), px(39.5f), py(22.7f), px(39.5f), py(26.0f))
-            lineTo(px(39.5f), py(37.0f))
-            cubicTo(px(39.5f), py(40.3f), px(36.8f), py(43.0f), px(33.5f), py(43.0f))
-            cubicTo(px(30.2f), py(43.0f), px(27.5f), py(40.3f), px(27.5f), py(37.0f))
-            lineTo(px(27.5f), py(26.0f))
-            cubicTo(px(27.5f), py(22.7f), px(30.2f), py(20.0f), px(33.5f), py(20.0f))
+            moveTo(px(34.0f), py(22.0f))
+            cubicTo(px(37.3f), py(22.0f), px(40.0f), py(24.7f), px(40.0f), py(28.0f))
+            lineTo(px(40.0f), py(38.0f))
+            cubicTo(px(40.0f), py(41.3f), px(37.3f), py(44.0f), px(34.0f), py(44.0f))
+            cubicTo(px(30.7f), py(44.0f), px(28.0f), py(41.3f), px(28.0f), py(38.0f))
+            lineTo(px(28.0f), py(28.0f))
+            cubicTo(px(28.0f), py(24.7f), px(30.7f), py(22.0f), px(34.0f), py(22.0f))
             close()
         }
         drawPath(
@@ -377,25 +368,16 @@ fun BrandMonogram(size: Dp = 44.dp, darkBackground: Boolean = true) {
             style = Stroke(width = strokeWidth, cap = StrokeCap.Round, join = StrokeJoin.Round),
         )
 
-        val sPath = Path().apply {
-            moveTo(px(51.8f), py(30.8f))
-            cubicTo(px(51.3f), py(28.9f), px(49.6f), py(28.0f), px(47.6f), py(28.0f))
-            cubicTo(px(45.2f), py(28.0f), px(43.4f), py(29.5f), px(43.4f), py(31.6f))
-            cubicTo(px(43.4f), py(33.7f), px(45.2f), py(34.6f), px(47.8f), py(35.4f))
-            cubicTo(px(50.5f), py(36.2f), px(52.3f), py(37.3f), px(52.3f), py(39.5f))
-            cubicTo(px(52.3f), py(41.7f), px(50.3f), py(43.2f), px(47.6f), py(43.2f))
-            cubicTo(px(45.2f), py(43.2f), px(43.5f), py(42.1f), px(43.0f), py(40.3f))
+        val plusPath = Path().apply {
+            moveTo(px(48.5f), py(20.3f))
+            lineTo(px(48.5f), py(28.7f))
+            moveTo(px(44.3f), py(24.5f))
+            lineTo(px(52.7f), py(24.5f))
         }
         drawPath(
-            path = sPath,
+            path = plusPath,
             color = accentStroke,
-            style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
-        )
-
-        drawCircle(
-            color = accentStroke,
-            radius = w * 0.036f,
-            center = Offset(px(49.4f), py(22.2f)),
+            style = Stroke(width = strokeWidth * 0.94f, cap = StrokeCap.Round),
         )
     }
 }

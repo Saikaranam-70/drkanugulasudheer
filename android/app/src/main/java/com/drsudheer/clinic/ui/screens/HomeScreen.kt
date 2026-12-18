@@ -124,7 +124,7 @@ fun HomeScreen(
                             color = c.textPrimary,
                         )
                         Text(
-                            text = uiState.patient?.city?.ifBlank { "Srikakulam" } ?: "Srikakulam",
+                            text = uiState.patient?.city?.ifBlank { "Visakhapatnam" } ?: "Visakhapatnam",
                             style = MaterialTheme.typography.bodyMedium,
                             color = c.textMuted,
                         )
@@ -246,8 +246,14 @@ fun HomeScreen(
                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
                                 Icon(Icons.Rounded.LocationOn, contentDescription = null, tint = c.textMuted, modifier = Modifier.size(13.dp))
-                                Text("General Medicine • Srikakulam", fontSize = 12.sp, color = c.textMuted)
+                                Text("MVP Colony • Visakhapatnam", fontSize = 12.sp, color = c.textMuted)
                             }
+                            Text(
+                                text = "Assists senior citizens with chronic metabolic conditions",
+                                fontSize = 11.sp,
+                                color = c.textMuted,
+                                lineHeight = 15.sp,
+                            )
                         }
                     }
 

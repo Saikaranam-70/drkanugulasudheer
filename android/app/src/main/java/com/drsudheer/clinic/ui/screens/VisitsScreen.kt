@@ -41,6 +41,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -229,14 +230,42 @@ private fun VisitCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(appt.bookingRef, fontWeight = FontWeight.Bold, color = c.secondary, fontSize = 13.sp)
-                Surface(shape = RoundedCornerShape(50), color = statusColor.copy(alpha = 0.14f)) {
-                    Text(
-                        text = appt.status.uppercase(),
-                        color = statusColor,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                    )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (appt.paymentStatus == "paid" && appt.paymentAmountInr > 0) {
+                        val paidColor = Color(0xFF15803D)
+                        Surface(shape = RoundedCornerShape(50), color = paidColor.copy(alpha = 0.14f)) {
+                            Text(
+                                text = "PAID ₹${appt.paymentAmountInr}",
+                                color = paidColor,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            )
+                        }
+                    } else if (appt.paymentStatus == "refunded") {
+                        val refundColor = Color(0xFF0369A1)
+                        Surface(shape = RoundedCornerShape(50), color = refundColor.copy(alpha = 0.14f)) {
+                            Text(
+                                text = "REFUNDED",
+                                color = refundColor,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            )
+                        }
+                    }
+                    Surface(shape = RoundedCornerShape(50), color = statusColor.copy(alpha = 0.14f)) {
+                        Text(
+                            text = if (appt.status == "confirmed") "BOOKED" else appt.status.uppercase(),
+                            color = statusColor,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        )
+                    }
                 }
             }
 

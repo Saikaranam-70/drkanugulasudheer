@@ -32,10 +32,10 @@ struct WelcomeView: View {
                 HStack(spacing: 12) {
                     BrandMonogram(size: 46, darkBackground: true)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Dr. Kanugula Sudheer")
+                        Text("Plus Sixty")
                             .font(.headline.bold())
                             .foregroundStyle(ClinicTheme.primary)
-                        Text("MBBS, MD (General Medicine)")
+                        Text("Dr. Kanugula Sudheer • General Medicine")
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(ClinicTheme.secondary)
                     }
@@ -58,10 +58,10 @@ struct WelcomeView: View {
                                 .foregroundStyle(ClinicTheme.secondary)
                                 .font(.caption)
                         }
-                        Text("MBBS, MD (General Medicine)")
+                        Text("MD (General Medicine), FIAMS")
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(ClinicTheme.secondary)
-                        Label("Srikakulam, Andhra Pradesh", systemImage: "mappin.and.ellipse")
+                        Label("MVP Colony, Visakhapatnam", systemImage: "mappin.and.ellipse")
                             .font(.caption2)
                             .foregroundStyle(ClinicTheme.textMuted)
                     }
@@ -71,7 +71,7 @@ struct WelcomeView: View {
                 .clinicCard(cornerRadius: 24)
 
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("Personal Care,\nAt Your Fingertips.")
+                    Text("Senior Citizens Deserve\nPersonal Attention.")
                         .font(.system(size: 28, weight: .heavy, design: .rounded))
                         .foregroundStyle(ClinicTheme.primary)
 
@@ -326,7 +326,7 @@ struct PersonalDetailsView: View {
     @State private var ageText = ""
     @State private var gender = "Male"
     @State private var bloodGroup = ""
-    @State private var city = "Srikakulam"
+    @State private var city = "Visakhapatnam"
 
     private let genders = ["Male", "Female", "Other"]
     private let bloodGroups = ["A+", "A-", "B+", "B-", "O+", "O-", "AB+", "AB-"]

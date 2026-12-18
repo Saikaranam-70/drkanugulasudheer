@@ -21,7 +21,7 @@ export const ConsultationsPage: React.FC = () => {
     <>
       <SEOHead
         title={`Consultation Options | ${config.doctor.name}`}
-        description="Choose between an in-person clinic visit in Srikakulam or a secure online video consultation with Dr. Kanugula Sudheer."
+        description="Choose between an in-person clinic visit in MVP Colony, Visakhapatnam or a secure online video consultation with Dr. Kanugula Sudheer."
       />
 
       <section className="bg-[#F8FAF9] border-b border-[#123C3A]/10 py-14 sm:py-20">

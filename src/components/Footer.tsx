@@ -90,8 +90,11 @@ export const Footer: React.FC = () => {
               Policies & Portal
             </h4>
             <ul className="space-y-2.5 text-sm text-white/80">
+              <li><Link to="/pricing" className="hover:text-white transition-colors">Consultation Fees</Link></li>
               <li><Link to="/privacy-policy" className="hover:text-white transition-colors">Privacy Policy</Link></li>
               <li><Link to="/terms" className="hover:text-white transition-colors">Terms & Conditions</Link></li>
+              <li><Link to="/refund-policy" className="hover:text-white transition-colors">Refund & Cancellation Policy</Link></li>
+              <li><Link to="/delete-account" className="hover:text-white transition-colors">Delete Account & Data</Link></li>
               <li><Link to="/admin" className="hover:text-white transition-colors">Doctor Admin Portal</Link></li>
             </ul>
             <p className="pt-2 text-xs text-white/60 leading-relaxed">

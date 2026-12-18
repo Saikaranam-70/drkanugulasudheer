@@ -11,6 +11,7 @@ import {
   RegisteredPatientRecord,
   SiteConfig,
   SlotInfo,
+  PaymentPublicConfig,
 } from '../types';
 
 const ADMIN_TOKEN_KEY = 'ks_admin_jwt';
@@ -92,6 +93,73 @@ export const api = {
     request<{ appointment: AppointmentRecord }>('/api/appointments', {
       method: 'POST',
       body: JSON.stringify(payload),
+    }),
+
+  getPaymentConfig: () => request<PaymentPublicConfig>('/api/payments/config'),
+
+  createPaymentOrder: (payload: {
+    consultationType: ConsultationType;
+    appointmentDate: string;
+    timeSlot: string;
+    patientName: string;
+    patientPhone: string;
+    patientEmail?: string;
+  }) =>
+    request<{
+      orderId: string;
+      amountPaise: number;
+      amountInr: number;
+      currency: string;
+      keyId: string;
+      clinicName: string;
+      mode: string;
+    }>('/api/payments/create-order', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  verifyAndBookPayment: (payload: {
+    consultationType: ConsultationType;
+    appointmentDate: string;
+    timeSlot: string;
+    patientName: string;
+    patientPhone: string;
+    patientEmail?: string;
+    patientAge: number;
+    patientGender: string;
+    reason: string;
+    visitType: string;
+    razorpayOrderId: string;
+    razorpayPaymentId: string;
+    razorpaySignature: string;
+  }) =>
+    request<{ appointment: AppointmentRecord }>('/api/payments/verify-and-book', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  requestPatientOtp: (email: string) =>
+    request<{ ok: boolean; email: string; deliveredVia: string; devOtp?: string; message: string }>(
+      '/api/patient/auth/request-otp',
+      {
+        method: 'POST',
+        body: JSON.stringify({ email }),
+      }
+    ),
+
+  verifyPatientOtp: (email: string, otp: string) =>
+    request<{ isNewUser: boolean; token?: string; email?: string }>(
+      '/api/patient/auth/verify-otp',
+      {
+        method: 'POST',
+        body: JSON.stringify({ email, otp }),
+      }
+    ),
+
+  deletePatientAccountWithToken: (token: string) =>
+    request<{ ok: boolean; message: string }>('/api/patient/me', {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${token}` },
     }),
 
   getAppointmentConfirmation: (params: { ref: string; sig?: string; phone?: string }) => {

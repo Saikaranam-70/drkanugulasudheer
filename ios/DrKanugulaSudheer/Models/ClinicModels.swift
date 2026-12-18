@@ -42,11 +42,11 @@ struct PatientMeResponse: Codable {
 
 struct DoctorConfig: Codable {
     var name: String = "Dr. Kanugula Sudheer"
-    var qualifications: String = "MBBS, MD (General Medicine)"
+    var qualifications: String = "MD (General Medicine), FIAMS"
     var specialization: String = "General Medicine"
-    var location: String = "Srikakulam, Andhra Pradesh, India"
-    var phone: String = "7095835048"
-    var whatsappNumber: String = "917095835048"
+    var location: String = "Visakhapatnam, Andhra Pradesh, India"
+    var phone: String = "9440412613"
+    var whatsappNumber: String = "919440412613"
     var yearsExperience: String = ""
     var hospitalAffiliations: String = ""
     var registrationNumber: String = ""
@@ -56,8 +56,8 @@ struct DoctorConfig: Codable {
 }
 
 struct ClinicConfig: Codable {
-    var clinicName: String = "Dr. Kanugula Sudheer — General Medicine Clinic"
-    var clinicAddress: String = "Srikakulam, Andhra Pradesh"
+    var clinicName: String = "Plus Sixty — Dr. Kanugula Sudheer Clinic"
+    var clinicAddress: String = "Kaveraa Nilayam, 1st Line behind TTD Kalyan Mandapam, MVP Colony, Visakhapatnam, Andhra Pradesh"
     var clinicHoursNote: String = ""
     var consultationFeeInPerson: String = ""
     var consultationFeeVideo: String = ""

@@ -223,6 +223,16 @@ export const AdminAppointmentsPanel: React.FC<AdminAppointmentsPanelProps> = ({
                       >
                         {appt.status}
                       </span>
+                      {appt.paymentStatus === 'paid' && (
+                        <div className="mt-1 text-[11px] font-semibold text-emerald-700">
+                          Paid ₹{appt.paymentAmountInr || 0}
+                        </div>
+                      )}
+                      {(appt.paymentStatus === 'refunded' || appt.paymentStatus === 'refund_pending') && (
+                        <div className="mt-1 text-[11px] font-semibold text-amber-700">
+                          {appt.paymentStatus === 'refunded' ? 'Refunded' : 'Refund Pending'}
+                        </div>
+                      )}
                     </td>
                     <td className="py-3.5 px-4 text-right whitespace-nowrap">
                       <div className="inline-flex items-center gap-1.5">

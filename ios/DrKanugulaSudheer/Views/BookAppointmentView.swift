@@ -104,7 +104,7 @@ struct BookAppointmentView: View {
             }
 
             if currentStep == 1 {
-                modeButton(title: "In-Person Clinic Visit", subtitle: "Visit the Srikakulam clinic for physical examination", icon: "mappin.and.ellipse", mode: "in_person")
+                modeButton(title: "Visakhapatnam Clinic Visit", subtitle: "Visit Kaveraa Nilayam, MVP Colony, Visakhapatnam for physical exam", icon: "mappin.and.ellipse", mode: "in_person")
                 modeButton(title: "Online Video Consultation", subtitle: "Consult remotely inside a private encrypted room", icon: "video.fill", mode: "online_video")
                 Button {
                     Task { await viewModel.loadCalendar(mode: viewModel.bookingMode) }

@@ -1,5 +1,6 @@
 package com.drsudheer.clinic.ui
 
+import android.app.Activity
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -8,16 +9,20 @@ import com.drsudheer.clinic.data.CalendarDayStatus
 import com.drsudheer.clinic.data.ClinicRepository
 import com.drsudheer.clinic.data.CompleteProfilePayload
 import com.drsudheer.clinic.data.CreateAppointmentPayload
+import com.drsudheer.clinic.data.CreatePaymentOrderPayload
 import com.drsudheer.clinic.data.HealthArticle
 import com.drsudheer.clinic.data.NotificationPrefs
 import com.drsudheer.clinic.data.PatientNotification
 import com.drsudheer.clinic.data.PatientProfile
+import com.drsudheer.clinic.data.PaymentPublicConfig
 import com.drsudheer.clinic.data.SiteConfig
 import com.drsudheer.clinic.data.SlotInfo
+import com.drsudheer.clinic.data.VerifyAndBookPayload
 import com.drsudheer.clinic.notifications.NotificationHelper
 import com.drsudheer.clinic.notifications.NotificationSyncWorker
 import com.drsudheer.clinic.notifications.ReminderScheduler
 import com.drsudheer.clinic.ui.theme.ThemePreference
+import com.razorpay.Checkout
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,6 +30,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import org.json.JSONObject
 import java.time.YearMonth
 
 enum class AuthStage {
@@ -62,6 +68,8 @@ data class AppUiState(
     val unreadNotificationCount: Int = 0,
     val notificationPrefs: NotificationPrefs = NotificationPrefs(),
     val hasOsNotificationPermission: Boolean = true,
+    // Razorpay pre-payment config
+    val paymentConfig: PaymentPublicConfig = PaymentPublicConfig(),
     // Booking flow state
     val bookingMode: String = "in_person",
     val bookingMonth: String = YearMonth.now().toString(),
@@ -73,10 +81,26 @@ data class AppUiState(
     val latestBooked: AppointmentRecord? = null,
 )
 
+private data class PendingRazorpayBooking(
+    val orderId: String,
+    val amountInr: Int,
+    val consultationType: String,
+    val appointmentDate: String,
+    val timeSlot: String,
+    val patientName: String,
+    val patientPhone: String,
+    val patientEmail: String,
+    val patientAge: Int,
+    val patientGender: String,
+    val reason: String,
+    val visitType: String,
+)
+
 class MainViewModel(application: Application) : AndroidViewModel(application) {
     val repository = ClinicRepository(application.applicationContext)
     private val appContext = application.applicationContext
     private var notificationPollJob: Job? = null
+    private var pendingCheckout: PendingRazorpayBooking? = null
 
     private val _uiState = MutableStateFlow(AppUiState())
     val uiState: StateFlow<AppUiState> = _uiState.asStateFlow()
@@ -106,6 +130,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private fun startAuthenticatedNotificationSync() {
         NotificationSyncWorker.enqueuePeriodicSync(appContext)
         refreshNotifications(postSystemAlerts = true)
+        refreshPaymentConfig()
         notificationPollJob?.cancel()
         notificationPollJob = viewModelScope.launch {
             while (true) {
@@ -134,6 +159,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             runCatching { repository.fetchPublicConfig() }
                 .onSuccess { cfg -> _uiState.update { it.copy(siteConfig = cfg) } }
+
+            runCatching { repository.fetchPaymentConfig() }
+                .onSuccess { payCfg -> _uiState.update { it.copy(paymentConfig = payCfg) } }
 
             runCatching { repository.fetchArticles() }
                 .onSuccess { list -> _uiState.update { it.copy(articles = list) } }
@@ -276,6 +304,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         )
                     }
                     refreshAppointments()
+                    startAuthenticatedNotificationSync()
                 }
                 .onFailure { err ->
                     _uiState.update { it.copy(loading = false, error = err.message) }
@@ -446,7 +475,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val prefs = _uiState.value.notificationPrefs
         val item = repository.addLocalNotification(
             category = "general",
-            title = "90s Notifications Active",
+            title = "Plus Sixty Notifications Active",
             body = "You will receive instant alerts here when Dr. Kanugula Sudheer confirms visits, sends reminders, or opens video rooms.",
             actionTab = "visits",
         )
@@ -553,7 +582,173 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(latestBooked = null, selectedDate = "", selectedSlot = "") }
     }
 
-    fun submitBooking(
+    fun refreshPaymentConfig() {
+        viewModelScope.launch {
+            runCatching { repository.fetchPaymentConfig() }
+                .onSuccess { payCfg -> _uiState.update { it.copy(paymentConfig = payCfg) } }
+        }
+    }
+
+    fun startBookingOrRazorpay(
+        activity: Activity?,
+        patientName: String,
+        patientPhone: String,
+        patientAge: Int,
+        patientGender: String,
+        reason: String,
+        visitType: String,
+    ) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(bookingLoading = true, error = null) }
+            val currentCfg = _uiState.value.paymentConfig
+            val liveCfg = if (currentCfg.enabled) {
+                currentCfg
+            } else {
+                runCatching { repository.fetchPaymentConfig() }
+                    .onSuccess { fetched -> _uiState.update { it.copy(paymentConfig = fetched) } }
+                    .getOrDefault(currentCfg)
+            }
+
+            val state = _uiState.value
+            val feeInr = if (state.bookingMode == "online_video") {
+                liveCfg.videoFeeInr
+            } else {
+                liveCfg.inPersonFeeInr
+            }
+
+            if (!liveCfg.enabled || feeInr <= 0 || activity == null) {
+                submitBookingDirect(patientName, patientPhone, patientAge, patientGender, reason, visitType)
+                return@launch
+            }
+
+            runCatching {
+                repository.createPaymentOrder(
+                    CreatePaymentOrderPayload(
+                        consultationType = state.bookingMode,
+                        appointmentDate = state.selectedDate,
+                        timeSlot = state.selectedSlot,
+                        patientName = patientName.trim(),
+                        patientPhone = patientPhone.trim(),
+                        patientEmail = state.patient?.email.orEmpty(),
+                    ),
+                )
+            }
+                .onSuccess { order ->
+                    pendingCheckout = PendingRazorpayBooking(
+                        orderId = order.orderId,
+                        amountInr = order.amountInr,
+                        consultationType = state.bookingMode,
+                        appointmentDate = state.selectedDate,
+                        timeSlot = state.selectedSlot,
+                        patientName = patientName.trim(),
+                        patientPhone = patientPhone.trim(),
+                        patientEmail = state.patient?.email.orEmpty(),
+                        patientAge = patientAge,
+                        patientGender = patientGender,
+                        reason = reason.trim(),
+                        visitType = visitType,
+                    )
+
+                    runCatching {
+                        val checkout = Checkout()
+                        checkout.setKeyID(order.keyId)
+                        val options = JSONObject().apply {
+                            put("name", order.clinicName.ifBlank { "Plus Sixty — Dr. Kanugula Sudheer" })
+                            put(
+                                "description",
+                                if (state.bookingMode == "online_video") {
+                                    "Online Video Consultation (${state.selectedDate})"
+                                } else {
+                                    "Visakhapatnam Clinic Visit (${state.selectedDate})"
+                                },
+                            )
+                            put("order_id", order.orderId)
+                            put("currency", order.currency)
+                            put("amount", order.amountPaise)
+                            put("theme", JSONObject().apply { put("color", "#123C3A") })
+                            put(
+                                "prefill",
+                                JSONObject().apply {
+                                    put("name", patientName.trim())
+                                    put("contact", patientPhone.trim())
+                                    if (!state.patient?.email.isNullOrBlank()) {
+                                        put("email", state.patient?.email)
+                                    }
+                                },
+                            )
+                        }
+                        checkout.open(activity, options)
+                    }.onFailure { err ->
+                        pendingCheckout = null
+                        _uiState.update {
+                            it.copy(
+                                bookingLoading = false,
+                                error = err.message ?: "Unable to launch Razorpay Checkout.",
+                            )
+                        }
+                    }
+                }
+                .onFailure { err ->
+                    _uiState.update { it.copy(bookingLoading = false, error = err.message) }
+                }
+        }
+    }
+
+    fun onRazorpayPaymentSuccess(orderId: String?, paymentId: String?, signature: String?) {
+        val draft = pendingCheckout ?: return
+        val resolvedOrderId = orderId?.takeIf { it.isNotBlank() } ?: draft.orderId
+        val resolvedPaymentId = paymentId.orEmpty()
+        val resolvedSig = signature.orEmpty()
+
+        viewModelScope.launch {
+            _uiState.update { it.copy(bookingLoading = true, error = null) }
+            runCatching {
+                repository.verifyAndBookPayment(
+                    VerifyAndBookPayload(
+                        consultationType = draft.consultationType,
+                        appointmentDate = draft.appointmentDate,
+                        timeSlot = draft.timeSlot,
+                        patientName = draft.patientName,
+                        patientPhone = draft.patientPhone,
+                        patientEmail = draft.patientEmail,
+                        patientAge = draft.patientAge,
+                        patientGender = draft.patientGender,
+                        reason = draft.reason,
+                        visitType = draft.visitType,
+                        razorpayOrderId = resolvedOrderId,
+                        razorpayPaymentId = resolvedPaymentId,
+                        razorpaySignature = resolvedSig,
+                    ),
+                )
+            }
+                .onSuccess { booked ->
+                    pendingCheckout = null
+                    handleBookingSuccess(booked)
+                }
+                .onFailure { err ->
+                    _uiState.update {
+                        it.copy(
+                            bookingLoading = false,
+                            error = err.message ?: "Payment verification failed. Contact ${it.siteConfig.doctor.phone}.",
+                        )
+                    }
+                }
+        }
+    }
+
+    fun onRazorpayPaymentError(code: Int, description: String?) {
+        pendingCheckout = null
+        val readable = when {
+            code == Checkout.PAYMENT_CANCELED -> "Razorpay payment cancelled. Your slot has not been booked."
+            !description.isNullOrBlank() -> runCatching {
+                JSONObject(description).optJSONObject("error")?.optString("description")
+            }.getOrNull()?.takeIf { it.isNotBlank() } ?: description
+            else -> "Payment could not be completed. Please try again."
+        }
+        _uiState.update { it.copy(bookingLoading = false, error = readable) }
+    }
+
+    private fun submitBookingDirect(
         patientName: String,
         patientPhone: String,
         patientAge: Int,
@@ -580,42 +775,48 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 )
             }
-                .onSuccess { booked ->
-                    _uiState.update {
-                        it.copy(
-                            bookingLoading = false,
-                            latestBooked = booked,
-                        )
-                    }
-                    val modeLabel = if (booked.consultationType == "online_video") "video consultation" else "clinic visit"
-                    val serverOk = runCatching { repository.fetchNotifications() }.isSuccess
-                    if (!serverOk) {
-                        val local = repository.addLocalNotification(
-                            bookingRef = booked.bookingRef,
-                            category = "booking",
-                            title = "Appointment Request Received",
-                            body = "Your $modeLabel (${booked.bookingRef}) for ${booked.appointmentDate} at ${booked.timeSlot} has been submitted.",
-                            actionTab = "visits",
-                        )
-                        NotificationHelper.showSystemNotification(
-                            context = appContext,
-                            notificationId = kotlin.math.abs(booked.bookingRef.hashCode()),
-                            category = "booking",
-                            title = local.title,
-                            body = local.body,
-                            actionTab = "visits",
-                            bookingRef = booked.bookingRef,
-                            prefs = _uiState.value.notificationPrefs,
-                        )
-                        refreshNotifications(postSystemAlerts = false)
-                    } else {
-                        refreshNotifications(postSystemAlerts = true)
-                    }
-                    refreshAppointments()
-                }
+                .onSuccess { booked -> handleBookingSuccess(booked) }
                 .onFailure { err ->
                     _uiState.update { it.copy(bookingLoading = false, error = err.message) }
                 }
         }
+    }
+
+    private suspend fun handleBookingSuccess(booked: AppointmentRecord) {
+        _uiState.update {
+            it.copy(
+                bookingLoading = false,
+                latestBooked = booked,
+            )
+        }
+        val modeLabel = if (booked.consultationType == "online_video") "video consultation" else "clinic visit"
+        val serverOk = runCatching { repository.fetchNotifications() }.isSuccess
+        if (!serverOk) {
+            val local = repository.addLocalNotification(
+                bookingRef = booked.bookingRef,
+                category = "booking",
+                title = if (booked.paymentStatus == "paid" || booked.status == "confirmed") "Appointment Booked" else "Appointment Request Received",
+                body = if (booked.status == "confirmed") {
+                    "Your $modeLabel (${booked.bookingRef}) for ${booked.appointmentDate} at ${booked.timeSlot} is confirmed and booked."
+                } else {
+                    "Your $modeLabel (${booked.bookingRef}) for ${booked.appointmentDate} at ${booked.timeSlot} has been submitted."
+                },
+                actionTab = "visits",
+            )
+            NotificationHelper.showSystemNotification(
+                context = appContext,
+                notificationId = kotlin.math.abs(booked.bookingRef.hashCode()),
+                category = "booking",
+                title = local.title,
+                body = local.body,
+                actionTab = "visits",
+                bookingRef = booked.bookingRef,
+                prefs = _uiState.value.notificationPrefs,
+            )
+            refreshNotifications(postSystemAlerts = false)
+        } else {
+            refreshNotifications(postSystemAlerts = true)
+        }
+        refreshAppointments()
     }
 }

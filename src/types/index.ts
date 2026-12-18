@@ -100,8 +100,22 @@ export interface AppointmentRecord {
   videoRoomCode?: string;
   videoPatientToken?: string;
   videoRoomStatus?: VideoRoomStatus;
+  paymentStatus?: 'unpaid' | 'paid' | 'refund_pending' | 'refunded' | 'not_required';
+  paymentAmountInr?: number;
+  razorpayOrderId?: string;
+  razorpayPaymentId?: string;
   lookupSig?: string;
   createdAt?: string;
+}
+
+export interface PaymentPublicConfig {
+  enabled: boolean;
+  mode: 'test' | 'live' | 'disabled';
+  keyId: string | null;
+  currency: 'INR';
+  inPersonFeeInr: number;
+  videoFeeInr: number;
+  clinicName: string;
 }
 
 export interface AvailabilitySetting {

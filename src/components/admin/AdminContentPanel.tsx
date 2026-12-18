@@ -227,11 +227,11 @@ export const AdminContentPanel: React.FC = () => {
             </div>
             <div>
               <label className="block text-xs font-semibold text-slate-600 mb-1">
-                In-Person Consultation Fee (Optional)
+                In-Person Consultation Fee (INR)
               </label>
               <input
                 type="text"
-                placeholder="Leave blank if not displayed"
+                placeholder="e.g. ₹500"
                 value={draft.clinic.consultationFeeInPerson}
                 onChange={(e) =>
                   setDraft({
@@ -244,11 +244,11 @@ export const AdminContentPanel: React.FC = () => {
             </div>
             <div>
               <label className="block text-xs font-semibold text-slate-600 mb-1">
-                Video Consultation Fee (Optional)
+                Video Consultation Fee (INR)
               </label>
               <input
                 type="text"
-                placeholder="Leave blank if not displayed"
+                placeholder="e.g. ₹500"
                 value={draft.clinic.consultationFeeVideo}
                 onChange={(e) =>
                   setDraft({

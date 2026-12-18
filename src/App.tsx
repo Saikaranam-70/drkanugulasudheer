@@ -8,9 +8,12 @@ import { AppointmentConfirmationPage } from './pages/AppointmentConfirmationPage
 import { BookAppointmentPage } from './pages/BookAppointmentPage';
 import { ConsultationsPage } from './pages/ConsultationsPage';
 import { ContactPage } from './pages/ContactPage';
+import { DeleteAccountPage } from './pages/DeleteAccountPage';
 import { HealthResourcesPage } from './pages/HealthResourcesPage';
 import { HomePage } from './pages/HomePage';
+import { PricingPage } from './pages/PricingPage';
 import { PrivacyPolicyPage } from './pages/PrivacyPolicyPage';
+import { RefundPolicyPage } from './pages/RefundPolicyPage';
 import { SpecialitiesPage } from './pages/SpecialitiesPage';
 import { TermsPage } from './pages/TermsPage';
 import { VideoConsultationPage } from './pages/VideoConsultationPage';
@@ -42,9 +45,12 @@ export const App: React.FC = () => {
             <Route path="/health-resources" element={<HealthResourcesPage />} />
             <Route path="/health-resources/:slug" element={<HealthResourcesPage />} />
             <Route path="/contact" element={<ContactPage />} />
+            <Route path="/pricing" element={<PricingPage />} />
             <Route path="/appointment-confirmation" element={<AppointmentConfirmationPage />} />
             <Route path="/privacy-policy" element={<PrivacyPolicyPage />} />
             <Route path="/terms" element={<TermsPage />} />
+            <Route path="/refund-policy" element={<RefundPolicyPage />} />
+            <Route path="/delete-account" element={<DeleteAccountPage />} />
           </Route>
 
           {/* Separate Admin Dashboard */}

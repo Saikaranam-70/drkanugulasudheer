@@ -179,6 +179,7 @@ export async function initSchema(db: DbClient): Promise<void> {
       gender TEXT NOT NULL,
       blood_group TEXT NOT NULL DEFAULT '',
       city TEXT NOT NULL DEFAULT '',
+      video_credits INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
     );
@@ -205,5 +206,38 @@ export async function initSchema(db: DbClient): Promise<void> {
       is_read INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS payment_orders (
+      id ${autoInc},
+      order_id TEXT NOT NULL UNIQUE,
+      consultation_type TEXT NOT NULL,
+      appointment_date TEXT NOT NULL,
+      time_slot TEXT NOT NULL,
+      patient_name TEXT NOT NULL,
+      patient_phone TEXT NOT NULL,
+      patient_email TEXT NOT NULL DEFAULT '',
+      amount_paise INTEGER NOT NULL,
+      currency TEXT NOT NULL DEFAULT 'INR',
+      status TEXT NOT NULL DEFAULT 'created',
+      payment_id TEXT NOT NULL DEFAULT '',
+      booking_ref TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL
+    );
   `);
+
+  // Safe schema migrations for existing local SQLite or remote Postgres DBs
+  const safeMigrations = [
+    "ALTER TABLE appointments ADD COLUMN payment_status TEXT NOT NULL DEFAULT 'unpaid'",
+    'ALTER TABLE appointments ADD COLUMN payment_amount_inr INTEGER NOT NULL DEFAULT 0',
+    "ALTER TABLE appointments ADD COLUMN razorpay_order_id TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE appointments ADD COLUMN razorpay_payment_id TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE appointments ADD COLUMN razorpay_signature TEXT NOT NULL DEFAULT ''",
+  ];
+  for (const sql of safeMigrations) {
+    try {
+      await db.exec(sql);
+    } catch {
+      // Column already exists
+    }
+  }
 }

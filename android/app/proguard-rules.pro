@@ -22,6 +22,14 @@
 # Keep notification Worker and BroadcastReceivers
 -keep class com.drsudheer.clinic.notifications.** { *; }
 
+# Keep Razorpay Checkout SDK & WebView JavaScript bridges
+-keepclassmembers class * {
+    @android.webkit.JavascriptInterface <methods>;
+}
+-keep class com.razorpay.** { *; }
+-dontwarn com.razorpay.**
+-optimizations !method/inlining/*
+
 # OkHttp / Okio
 -dontwarn okhttp3.**
 -dontwarn okio.**

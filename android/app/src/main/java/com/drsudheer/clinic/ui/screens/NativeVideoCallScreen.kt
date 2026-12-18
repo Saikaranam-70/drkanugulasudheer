@@ -605,7 +605,7 @@ private fun NativeWebRtcCallContent(
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        text = "MBBS, MD (General Medicine)",
+                        text = "MD (General Medicine), FIAMS",
                         color = MintAccent,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Medium,

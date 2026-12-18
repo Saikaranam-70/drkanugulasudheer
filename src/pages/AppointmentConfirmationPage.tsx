@@ -204,12 +204,28 @@ export const AppointmentConfirmationPage: React.FC = () => {
                 <span className="inline-block rounded-full bg-[#EDF5F3] px-4 py-1 text-xs font-bold uppercase tracking-wider text-[#123C3A]">
                   Status: {appointment.status}
                 </span>
+                {appointment.paymentStatus === 'paid' && (
+                  <span className="ml-2 inline-block rounded-full bg-emerald-50 border border-emerald-200 px-4 py-1 text-xs font-bold text-emerald-800">
+                    Paid ₹{appointment.paymentAmountInr || 0} via Razorpay
+                  </span>
+                )}
+                {(appointment.paymentStatus === 'refunded' || appointment.paymentStatus === 'refund_pending') && (
+                  <span className="ml-2 inline-block rounded-full bg-amber-50 border border-amber-200 px-4 py-1 text-xs font-bold text-amber-800">
+                    Refund {appointment.paymentStatus === 'refunded' ? 'Processed' : 'Pending'}
+                  </span>
+                )}
                 <h1 className="font-heading text-3xl sm:text-4xl font-extrabold text-[#123C3A]">
                   Appointment Request Recorded
                 </h1>
                 <p className="text-sm text-[#71817E]">
                   Booking Reference:{' '}
                   <strong className="text-[#123C3A] font-mono text-base">{appointment.bookingRef}</strong>
+                  {appointment.razorpayPaymentId && (
+                    <>
+                      {' '}• Payment ID:{' '}
+                      <span className="font-mono text-xs text-[#123C3A]">{appointment.razorpayPaymentId}</span>
+                    </>
+                  )}
                 </p>
               </div>
 

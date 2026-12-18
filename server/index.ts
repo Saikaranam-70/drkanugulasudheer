@@ -46,6 +46,89 @@ function generateSecretToken(): string {
   return crypto.randomBytes(16).toString('hex');
 }
 
+function getRazorpayCredentials(): { keyId: string; keySecret: string } {
+  return {
+    keyId: process.env.RAZORPAY_KEY_ID?.trim() || '',
+    keySecret: process.env.RAZORPAY_KEY_SECRET?.trim() || '',
+  };
+}
+
+function parseFeeInr(raw: string | undefined, fallbackInr: number): number {
+  const txt = (raw || '').trim();
+  if (!txt) return fallbackInr;
+  if (/^free$/i.test(txt)) return 0;
+  const digits = txt.replace(/[^0-9]/g, '');
+  if (!digits) return fallbackInr;
+  const n = Number(digits);
+  return Number.isFinite(n) ? Math.max(0, Math.min(n, 100000)) : fallbackInr;
+}
+
+async function resolvePaymentConfig(db: DbClient) {
+  const { keyId, keySecret } = getRazorpayCredentials();
+  const fallback = Number(process.env.RAZORPAY_DEFAULT_FEE_INR || 500);
+  const safeFallback = Number.isFinite(fallback) && fallback >= 0 ? fallback : 500;
+
+  let inPersonRaw = '';
+  let videoRaw = '';
+  let clinicName = 'Plus Sixty — Dr. Kanugula Sudheer Clinic';
+  try {
+    const row = await db.get<{ value_json: string }>('SELECT value_json FROM site_config WHERE key = ?', ['main']);
+    if (row?.value_json) {
+      const cfg = JSON.parse(row.value_json);
+      inPersonRaw = String(cfg?.clinic?.consultationFeeInPerson || '');
+      videoRaw = String(cfg?.clinic?.consultationFeeVideo || '');
+      if (cfg?.clinic?.clinicName) clinicName = String(cfg.clinic.clinicName);
+    }
+  } catch {
+    // Use fallback defaults
+  }
+
+  const inPersonFeeInr = parseFeeInr(inPersonRaw, safeFallback);
+  const videoFeeInr = parseFeeInr(videoRaw, safeFallback);
+  const enabled = Boolean(keyId && keySecret);
+  const mode = !enabled ? 'disabled' : keyId.startsWith('rzp_live_') ? 'live' : 'test';
+
+  return {
+    enabled,
+    mode,
+    keyId: enabled ? keyId : null,
+    currency: 'INR' as const,
+    inPersonFeeInr,
+    videoFeeInr,
+    clinicName,
+  };
+}
+
+function verifyRazorpayHmac(orderId: string, paymentId: string, signature: string, keySecret: string): boolean {
+  const expected = crypto
+    .createHmac('sha256', keySecret)
+    .update(`${orderId}|${paymentId}`)
+    .digest('hex');
+  const a = Buffer.from(expected, 'utf8');
+  const b = Buffer.from(signature.trim(), 'utf8');
+  if (a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
+}
+
+async function triggerRazorpayRefund(paymentId: string): Promise<'refunded' | 'refund_pending'> {
+  const { keyId, keySecret } = getRazorpayCredentials();
+  if (!keyId || !keySecret || !paymentId) return 'refund_pending';
+  try {
+    const auth = Buffer.from(`${keyId}:${keySecret}`).toString('base64');
+    const res = await fetch(`https://api.razorpay.com/v1/payments/${encodeURIComponent(paymentId)}/refund`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Basic ${auth}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ speed: 'normal' }),
+    });
+    return res.ok ? 'refunded' : 'refund_pending';
+  } catch {
+    return 'refund_pending';
+  }
+}
+
 async function createPatientNotification(
   db: DbClient,
   params: {
@@ -272,6 +355,342 @@ async function main() {
     visitType: z.enum(['First Visit', 'Follow-up']),
   });
 
+  async function createVerifiedAppointment(params: {
+    consultationType: 'in_person' | 'online_video';
+    appointmentDate: string;
+    timeSlot: string;
+    patientName: string;
+    patientPhone: string;
+    patientEmail?: string;
+    patientAge: number;
+    patientGender: string;
+    reason: string;
+    visitType: string;
+    paymentStatus: 'unpaid' | 'paid' | 'not_required';
+    paymentAmountInr: number;
+    razorpayOrderId?: string;
+    razorpayPaymentId?: string;
+    razorpaySignature?: string;
+  }) {
+    const bookingRef = generateBookingRef();
+    const now = new Date().toISOString();
+    const isOnline = params.consultationType === 'online_video';
+    const isPaid = params.paymentStatus === 'paid';
+    const initialStatus: 'confirmed' | 'pending' = isPaid ? 'confirmed' : 'pending';
+    const roomCode = isOnline ? generateRoomCode() : '';
+    const patientToken = isOnline ? generateSecretToken() : '';
+    const roomStatus = isOnline ? (isPaid ? 'ready' : 'pending_approval') : 'not_applicable';
+
+    await db.run(
+      `INSERT INTO appointments
+       (booking_ref, consultation_type, appointment_date, time_slot, patient_name, patient_phone, patient_email, patient_age, patient_gender, reason, visit_type, status, notes, video_room_code, video_patient_token, video_room_status, payment_status, payment_amount_inr, razorpay_order_id, razorpay_payment_id, razorpay_signature, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        bookingRef,
+        params.consultationType,
+        params.appointmentDate,
+        params.timeSlot,
+        params.patientName,
+        params.patientPhone,
+        params.patientEmail || '',
+        params.patientAge,
+        params.patientGender,
+        params.reason,
+        params.visitType,
+        initialStatus,
+        '',
+        roomCode,
+        patientToken,
+        roomStatus,
+        params.paymentStatus,
+        params.paymentAmountInr,
+        params.razorpayOrderId || '',
+        params.razorpayPaymentId || '',
+        params.razorpaySignature || '',
+        now,
+        now,
+      ]
+    );
+
+    const lookupSig = crypto
+      .createHmac('sha256', process.env.JWT_SECRET || 'local-dev-secret-change-in-production-9f8e7d6c5b4a')
+      .update(`${bookingRef}:${params.patientPhone}`)
+      .digest('hex')
+      .slice(0, 24);
+
+    const modeLabel = isOnline ? 'video consultation' : 'clinic appointment';
+    await createPatientNotification(db, {
+      patientEmail: params.patientEmail,
+      patientPhone: params.patientPhone,
+      bookingRef,
+      category: 'booking',
+      title: isPaid ? 'Payment Confirmed — Appointment Booked' : 'Appointment Request Received',
+      body: isPaid
+        ? `Payment of ₹${params.paymentAmountInr} confirmed. Your ${modeLabel} (${bookingRef}) on ${params.appointmentDate} at ${params.timeSlot} is booked.`
+        : `Your ${modeLabel} (${bookingRef}) on ${params.appointmentDate} at ${params.timeSlot} is pending clinic confirmation.`,
+      actionTab: 'visits',
+    });
+
+    return {
+      bookingRef,
+      consultationType: params.consultationType,
+      appointmentDate: params.appointmentDate,
+      timeSlot: params.timeSlot,
+      patientName: params.patientName,
+      patientPhone: params.patientPhone,
+      patientEmail: params.patientEmail || '',
+      patientAge: params.patientAge,
+      patientGender: params.patientGender,
+      reason: params.reason,
+      visitType: params.visitType,
+      status: initialStatus,
+      videoRoomStatus: roomStatus,
+      videoRoomCode: isOnline && isPaid ? roomCode : undefined,
+      videoPatientToken: isOnline && isPaid ? patientToken : undefined,
+      paymentStatus: params.paymentStatus,
+      paymentAmountInr: params.paymentAmountInr,
+      razorpayOrderId: params.razorpayOrderId || '',
+      razorpayPaymentId: params.razorpayPaymentId || '',
+      lookupSig,
+    };
+  }
+
+  app.get('/api/payments/config', async (_req, res) => {
+    try {
+      const cfg = await resolvePaymentConfig(db);
+      res.json(cfg);
+    } catch {
+      res.status(500).json({ error: 'Unable to load payment configuration.' });
+    }
+  });
+
+  app.post('/api/payments/create-order', async (req, res) => {
+    try {
+      const schema = z.object({
+        consultationType: z.enum(['in_person', 'online_video']),
+        appointmentDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+        timeSlot: z.string().regex(/^\d{2}:\d{2}$/),
+        patientName: z.string().trim().min(2).max(100),
+        patientPhone: z.string().trim().regex(/^[0-9+\-\s]{10,15}$/, 'Enter a valid 10-digit mobile number'),
+        patientEmail: z.string().trim().email().optional().or(z.literal('')),
+      });
+      const parsed = schema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid order details.' });
+        return;
+      }
+
+      const data = parsed.data;
+      const availability = await getAvailabilityForDate(db, data.appointmentDate, data.consultationType);
+      const matchingSlot = availability.slots.find((s) => s.time === data.timeSlot);
+      if (!matchingSlot || !matchingSlot.available) {
+        res.status(409).json({ error: 'Selected time slot is no longer available. Please choose another slot.' });
+        return;
+      }
+
+      const conflict = await db.get<{ id: number }>(
+        "SELECT id FROM appointments WHERE appointment_date = ? AND time_slot = ? AND consultation_type = ? AND status NOT IN ('cancelled', 'rejected')",
+        [data.appointmentDate, data.timeSlot, data.consultationType]
+      );
+      if (conflict) {
+        res.status(409).json({ error: 'This time slot was just booked by another patient. Please pick another time.' });
+        return;
+      }
+
+      const payCfg = await resolvePaymentConfig(db);
+      const { keyId, keySecret } = getRazorpayCredentials();
+      if (!payCfg.enabled || !keyId || !keySecret) {
+        res.status(503).json({
+          error: 'Razorpay credentials (RAZORPAY_KEY_ID & RAZORPAY_KEY_SECRET) are not configured on the server yet.',
+        });
+        return;
+      }
+
+      const amountInr = data.consultationType === 'online_video' ? payCfg.videoFeeInr : payCfg.inPersonFeeInr;
+      if (amountInr <= 0) {
+        res.status(400).json({ error: 'No online pre-payment fee configured for this consultation type.' });
+        return;
+      }
+
+      const amountPaise = Math.round(amountInr * 100);
+      const receipt = `ks_${Date.now()}_${crypto.randomBytes(2).toString('hex')}`;
+      const authHeader = Buffer.from(`${keyId}:${keySecret}`).toString('base64');
+
+      const rzpRes = await fetch('https://api.razorpay.com/v1/orders', {
+        method: 'POST',
+        headers: {
+          Authorization: `Basic ${authHeader}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          amount: amountPaise,
+          currency: 'INR',
+          receipt,
+          notes: {
+            consultationType: data.consultationType,
+            appointmentDate: data.appointmentDate,
+            timeSlot: data.timeSlot,
+            patientPhone: data.patientPhone,
+          },
+        }),
+      });
+
+      const rzpJson = (await rzpRes.json().catch(() => ({}))) as {
+        id?: string;
+        amount?: number;
+        currency?: string;
+        error?: { description?: string };
+      };
+
+      if (!rzpRes.ok || !rzpJson.id) {
+        res.status(502).json({
+          error: rzpJson.error?.description || 'Unable to initiate Razorpay payment order.',
+        });
+        return;
+      }
+
+      await db.run(
+        `INSERT INTO payment_orders
+         (order_id, consultation_type, appointment_date, time_slot, patient_name, patient_phone, patient_email, amount_paise, currency, status, payment_id, booking_ref, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'created', '', '', ?)`,
+        [
+          rzpJson.id,
+          data.consultationType,
+          data.appointmentDate,
+          data.timeSlot,
+          data.patientName,
+          data.patientPhone,
+          data.patientEmail || '',
+          amountPaise,
+          'INR',
+          new Date().toISOString(),
+        ]
+      );
+
+      res.json({
+        orderId: rzpJson.id,
+        amountPaise: rzpJson.amount || amountPaise,
+        amountInr,
+        currency: rzpJson.currency || 'INR',
+        keyId,
+        clinicName: payCfg.clinicName,
+        mode: payCfg.mode,
+      });
+    } catch {
+      res.status(500).json({ error: 'Unable to create Razorpay order right now.' });
+    }
+  });
+
+  app.post('/api/payments/verify-and-book', async (req, res) => {
+    try {
+      const schema = createAppointmentSchema.extend({
+        razorpayOrderId: z.string().trim().min(5),
+        razorpayPaymentId: z.string().trim().min(5),
+        razorpaySignature: z.string().trim().min(10),
+      });
+
+      const parsed = schema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid payment verification details.' });
+        return;
+      }
+
+      const data = parsed.data;
+      const { keySecret } = getRazorpayCredentials();
+      if (!keySecret) {
+        res.status(503).json({ error: 'Razorpay key secret is not configured on the server.' });
+        return;
+      }
+
+      const validSig = verifyRazorpayHmac(
+        data.razorpayOrderId,
+        data.razorpayPaymentId,
+        data.razorpaySignature,
+        keySecret
+      );
+      if (!validSig) {
+        res.status(400).json({ error: 'Payment signature verification failed.' });
+        return;
+      }
+
+      // Idempotency check so client retries never duplicate bookings
+      const orderRow = await db.get<Record<string, unknown>>(
+        'SELECT * FROM payment_orders WHERE order_id = ?',
+        [data.razorpayOrderId]
+      );
+      if (orderRow?.booking_ref) {
+        const existingAppt = await db.get<Record<string, unknown>>(
+          'SELECT * FROM appointments WHERE booking_ref = ?',
+          [String(orderRow.booking_ref)]
+        );
+        if (existingAppt) {
+          const lookupSig = crypto
+            .createHmac('sha256', process.env.JWT_SECRET || 'local-dev-secret-change-in-production-9f8e7d6c5b4a')
+            .update(`${existingAppt.booking_ref}:${existingAppt.patient_phone}`)
+            .digest('hex')
+            .slice(0, 24);
+          res.json({
+            appointment: {
+              bookingRef: existingAppt.booking_ref,
+              consultationType: existingAppt.consultation_type,
+              appointmentDate: existingAppt.appointment_date,
+              timeSlot: existingAppt.time_slot,
+              patientName: existingAppt.patient_name,
+              patientPhone: existingAppt.patient_phone,
+              patientEmail: existingAppt.patient_email,
+              patientAge: existingAppt.patient_age,
+              patientGender: existingAppt.patient_gender,
+              reason: existingAppt.reason,
+              visitType: existingAppt.visit_type,
+              status: existingAppt.status,
+              videoRoomStatus: existingAppt.video_room_status,
+              paymentStatus: existingAppt.payment_status,
+              paymentAmountInr: Number(existingAppt.payment_amount_inr || 0),
+              razorpayOrderId: existingAppt.razorpay_order_id,
+              razorpayPaymentId: existingAppt.razorpay_payment_id,
+              lookupSig,
+            },
+          });
+          return;
+        }
+      }
+
+      const conflict = await db.get<{ id: number }>(
+        "SELECT id FROM appointments WHERE appointment_date = ? AND time_slot = ? AND consultation_type = ? AND status NOT IN ('cancelled', 'rejected')",
+        [data.appointmentDate, data.timeSlot, data.consultationType]
+      );
+      if (conflict) {
+        await triggerRazorpayRefund(data.razorpayPaymentId);
+        res.status(409).json({
+          error: 'This slot was taken during payment. A refund has been initiated to your original payment method.',
+        });
+        return;
+      }
+
+      const payCfg = await resolvePaymentConfig(db);
+      const expectedInr = data.consultationType === 'online_video' ? payCfg.videoFeeInr : payCfg.inPersonFeeInr;
+      const amountInr = orderRow ? Math.round(Number(orderRow.amount_paise || 0) / 100) : expectedInr;
+
+      const appointment = await createVerifiedAppointment({
+        ...data,
+        paymentStatus: 'paid',
+        paymentAmountInr: amountInr,
+        razorpayOrderId: data.razorpayOrderId,
+        razorpayPaymentId: data.razorpayPaymentId,
+        razorpaySignature: data.razorpaySignature,
+      });
+
+      await db.run(
+        "UPDATE payment_orders SET status = 'booked', payment_id = ?, booking_ref = ? WHERE order_id = ?",
+        [data.razorpayPaymentId, appointment.bookingRef, data.razorpayOrderId]
+      );
+
+      res.status(201).json({ appointment });
+    } catch {
+      res.status(500).json({ error: 'Unable to verify payment and complete booking.' });
+    }
+  });
+
   app.post('/api/appointments', async (req, res) => {
     try {
       const parsed = createAppointmentSchema.safeParse(req.body);
@@ -284,6 +703,15 @@ async function main() {
       }
 
       const data = parsed.data;
+      const payCfg = await resolvePaymentConfig(db);
+      const requiredFee = data.consultationType === 'online_video' ? payCfg.videoFeeInr : payCfg.inPersonFeeInr;
+      if (payCfg.enabled && requiredFee > 0) {
+        res.status(402).json({
+          error: `Online pre-payment of ₹${requiredFee} via Razorpay is required to book this slot.`,
+        });
+        return;
+      }
+
       const availability = await getAvailabilityForDate(db, data.appointmentDate, data.consultationType);
       const matchingSlot = availability.slots.find((s) => s.time === data.timeSlot);
 
@@ -294,7 +722,6 @@ async function main() {
         return;
       }
 
-      // Double-check against active booking race
       const conflict = await db.get<{ id: number }>(
         "SELECT id FROM appointments WHERE appointment_date = ? AND time_slot = ? AND consultation_type = ? AND status NOT IN ('cancelled', 'rejected')",
         [data.appointmentDate, data.timeSlot, data.consultationType]
@@ -306,75 +733,13 @@ async function main() {
         return;
       }
 
-      const bookingRef = generateBookingRef();
-      const now = new Date().toISOString();
-      const isOnline = data.consultationType === 'online_video';
-      const roomCode = isOnline ? generateRoomCode() : '';
-      const patientToken = isOnline ? generateSecretToken() : '';
-      const roomStatus = isOnline ? 'pending_approval' : 'not_applicable';
-
-      await db.run(
-        `INSERT INTO appointments
-         (booking_ref, consultation_type, appointment_date, time_slot, patient_name, patient_phone, patient_email, patient_age, patient_gender, reason, visit_type, status, notes, video_room_code, video_patient_token, video_room_status, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [
-          bookingRef,
-          data.consultationType,
-          data.appointmentDate,
-          data.timeSlot,
-          data.patientName,
-          data.patientPhone,
-          data.patientEmail || '',
-          data.patientAge,
-          data.patientGender,
-          data.reason,
-          data.visitType,
-          'pending',
-          '',
-          roomCode,
-          patientToken,
-          roomStatus,
-          now,
-          now,
-        ]
-      );
-
-      // Generate short-lived lookup HMAC for confirmation screen right after booking
-      const lookupSig = crypto
-        .createHmac('sha256', process.env.JWT_SECRET || 'local-dev-secret-change-in-production-9f8e7d6c5b4a')
-        .update(`${bookingRef}:${data.patientPhone}`)
-        .digest('hex')
-        .slice(0, 24);
-
-      const modeLabel = data.consultationType === 'online_video' ? 'video consultation' : 'clinic appointment';
-      await createPatientNotification(db, {
-        patientEmail: data.patientEmail,
-        patientPhone: data.patientPhone,
-        bookingRef,
-        category: 'booking',
-        title: 'Appointment Request Received',
-        body: `Your ${modeLabel} (${bookingRef}) on ${data.appointmentDate} at ${data.timeSlot} is pending clinic confirmation.`,
-        actionTab: 'visits',
+      const appointment = await createVerifiedAppointment({
+        ...data,
+        paymentStatus: requiredFee > 0 ? 'unpaid' : 'not_required',
+        paymentAmountInr: requiredFee,
       });
 
-      res.status(201).json({
-        appointment: {
-          bookingRef,
-          consultationType: data.consultationType,
-          appointmentDate: data.appointmentDate,
-          timeSlot: data.timeSlot,
-          patientName: data.patientName,
-          patientPhone: data.patientPhone,
-          patientEmail: data.patientEmail || '',
-          patientAge: data.patientAge,
-          patientGender: data.patientGender,
-          reason: data.reason,
-          visitType: data.visitType,
-          status: 'pending',
-          videoRoomStatus: roomStatus,
-          lookupSig,
-        },
-      });
+      res.status(201).json({ appointment });
     } catch {
       res.status(500).json({ error: 'Unable to complete booking at the moment.' });
     }
@@ -440,6 +805,10 @@ async function main() {
           videoRoomStatus: row.video_room_status,
           videoRoomCode: canExposeJoinLink ? row.video_room_code : undefined,
           videoPatientToken: canExposeJoinLink ? row.video_patient_token : undefined,
+          paymentStatus: row.payment_status || 'unpaid',
+          paymentAmountInr: Number(row.payment_amount_inr || 0),
+          razorpayOrderId: row.razorpay_order_id || undefined,
+          razorpayPaymentId: row.razorpay_payment_id || undefined,
           createdAt: row.created_at,
         },
       });
@@ -545,7 +914,7 @@ async function main() {
 
       if (row.video_room_status !== 'ready' && row.video_room_status !== 'live') {
         res.status(403).json({
-          error: 'Your private video consultation room has not been activated by the clinic yet. Please check back shortly or call 7095835048.',
+          error: 'Your private video consultation room has not been activated by the clinic yet. Please check back shortly or call 9440412613.',
           videoRoomStatus: row.video_room_status,
         });
         return;
@@ -799,7 +1168,7 @@ async function main() {
         patientEmail: onboarding.email,
         patientPhone: String(patientRow.phone || ''),
         category: 'general',
-        title: 'Welcome to 90s Care',
+        title: 'Welcome to Plus Sixty',
         body: 'Your account is ready. You will receive updates here when Dr. Kanugula Sudheer confirms appointments or opens video rooms.',
         actionTab: 'home',
       });
@@ -962,6 +1331,9 @@ async function main() {
             videoRoomStatus: r.video_room_status,
             videoRoomCode: canJoinVideo ? r.video_room_code : undefined,
             videoPatientToken: canJoinVideo ? r.video_patient_token : undefined,
+            paymentStatus: r.payment_status || 'unpaid',
+            paymentAmountInr: Number(r.payment_amount_inr || 0),
+            razorpayPaymentId: r.razorpay_payment_id || undefined,
             createdAt: r.created_at,
           };
         }),
@@ -1003,9 +1375,14 @@ async function main() {
         return;
       }
 
+      let nextPaymentStatus = String(appt.payment_status || 'unpaid');
+      if (nextPaymentStatus === 'paid' && String(appt.razorpay_payment_id || '').length > 0) {
+        nextPaymentStatus = await triggerRazorpayRefund(String(appt.razorpay_payment_id));
+      }
+
       await db.run(
-        'UPDATE appointments SET status = ?, video_room_status = ?, updated_at = ? WHERE id = ?',
-        ['cancelled', appt.consultation_type === 'online_video' ? 'revoked' : 'not_applicable', new Date().toISOString(), appt.id]
+        'UPDATE appointments SET status = ?, video_room_status = ?, payment_status = ?, updated_at = ? WHERE id = ?',
+        ['cancelled', appt.consultation_type === 'online_video' ? 'revoked' : 'not_applicable', nextPaymentStatus, new Date().toISOString(), appt.id]
       );
 
       await createPatientNotification(db, {
@@ -1014,11 +1391,14 @@ async function main() {
         bookingRef: ref,
         category: 'status_update',
         title: 'Appointment Cancelled',
-        body: `Your booking ${ref} for ${appt.appointment_date} at ${appt.time_slot} has been cancelled.`,
+        body:
+          nextPaymentStatus === 'refunded' || nextPaymentStatus === 'refund_pending'
+            ? `Your booking ${ref} was cancelled. Your Razorpay refund (₹${Number(appt.payment_amount_inr || 0)}) will reflect in 5–7 working days.`
+            : `Your booking ${ref} for ${appt.appointment_date} at ${appt.time_slot} has been cancelled.`,
         actionTab: 'visits',
       });
 
-      res.json({ ok: true, status: 'cancelled' });
+      res.json({ ok: true, status: 'cancelled', paymentStatus: nextPaymentStatus });
     } catch {
       res.status(500).json({ error: 'Failed to cancel appointment.' });
     }
@@ -1273,6 +1653,10 @@ async function main() {
           videoRoomCode: r.video_room_code,
           videoPatientToken: r.video_patient_token,
           videoRoomStatus: r.video_room_status,
+          paymentStatus: r.payment_status || 'unpaid',
+          paymentAmountInr: Number(r.payment_amount_inr || 0),
+          razorpayOrderId: r.razorpay_order_id || '',
+          razorpayPaymentId: r.razorpay_payment_id || '',
           createdAt: r.created_at,
           updatedAt: r.updated_at,
         })),
@@ -1311,6 +1695,11 @@ async function main() {
       const nextSlot = d.timeSlot || String(existing.time_slot);
       const nextStatus = d.status || String(existing.status);
       const nextNotes = d.notes !== undefined ? d.notes : String(existing.notes || '');
+      const shouldRefundPaid =
+        String(existing.payment_status || '') === 'paid' &&
+        (nextStatus === 'cancelled' || nextStatus === 'rejected') &&
+        existing.status !== 'cancelled' &&
+        existing.status !== 'rejected';
 
       if (d.appointmentDate || d.timeSlot) {
         const conflict = await db.get<{ id: number }>(
@@ -1339,12 +1728,28 @@ async function main() {
         }
       }
 
+      let nextPaymentStatus = String(existing.payment_status || 'unpaid');
+      if (shouldRefundPaid && String(existing.razorpay_payment_id || '').length > 0) {
+        nextPaymentStatus = await triggerRazorpayRefund(String(existing.razorpay_payment_id));
+      }
+
       const now = new Date().toISOString();
       await db.run(
         `UPDATE appointments
-         SET status = ?, appointment_date = ?, time_slot = ?, notes = ?, video_room_code = ?, video_patient_token = ?, video_room_status = ?, updated_at = ?
+         SET status = ?, appointment_date = ?, time_slot = ?, notes = ?, video_room_code = ?, video_patient_token = ?, video_room_status = ?, payment_status = ?, updated_at = ?
          WHERE id = ?`,
-        [nextStatus, nextDate, nextSlot, nextNotes, roomCode, patientToken, videoRoomStatus, now, id]
+        [
+          nextStatus,
+          nextDate,
+          nextSlot,
+          nextNotes,
+          roomCode,
+          patientToken,
+          videoRoomStatus,
+          nextPaymentStatus,
+          now,
+          id,
+        ]
       );
 
       const bookingRefStr = String(existing.booking_ref);

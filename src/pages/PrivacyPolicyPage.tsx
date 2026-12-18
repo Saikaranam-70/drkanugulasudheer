@@ -42,9 +42,9 @@ export const PrivacyPolicyPage: React.FC = () => {
             </section>
 
             <section className="space-y-2">
-              <h2 className="font-heading text-xl font-bold text-[#123C3A]">3. Data Storage & Security</h2>
+              <h2 className="font-heading text-xl font-bold text-[#123C3A]">3. Data Storage, Payments & Security</h2>
               <p>
-                Appointment records are stored in a protected backend database with role-based administrative access restricted to authorized clinic personnel. Access tokens for online consultation rooms are generated uniquely per confirmed booking and are never listed publicly.
+                Appointment records are stored in a protected backend database with role-based administrative access restricted to authorized clinic personnel. Online consultation pre-payments are processed via Razorpay using PCI-DSS compliant encryption; this clinic and the Plus Sixty app never store your card numbers, CVV, or UPI PINs. Access tokens for online consultation rooms are generated uniquely per confirmed booking and are never listed publicly.
               </p>
             </section>
 

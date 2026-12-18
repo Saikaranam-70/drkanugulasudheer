@@ -147,7 +147,7 @@ export const SpecialitiesPage: React.FC = () => {
               Consultation Areas in General Medicine
             </h1>
             <p className="text-base sm:text-lg text-[#71817E] leading-relaxed">
-              Dr. Kanugula Sudheer provides primary and internal adult medical consultations across acute illnesses, chronic metabolic conditions, and preventive health guidance.
+              Dr. Kanugula Sudheer assists senior citizens and adult patients with chronic metabolic conditions, acute illnesses, and preventive health guidance.
             </p>
           </div>
         </div>
