@@ -1070,7 +1070,8 @@ async function main() {
             ? 'Verification code sent to your email.'
             : 'Verification code generated (demo mode).',
       });
-    } catch {
+    } catch (err) {
+      console.error('[Patient OTP Error]', err);
       res.status(500).json({ error: 'Unable to send verification code right now.' });
     }
   });
