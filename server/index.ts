@@ -100,14 +100,64 @@ async function resolvePaymentConfig(db: DbClient) {
 }
 
 function verifyRazorpayHmac(orderId: string, paymentId: string, signature: string, keySecret: string): boolean {
+  const cleanOrder = orderId.trim();
+  const cleanPay = paymentId.trim();
+  const cleanSig = signature.trim().toLowerCase();
+  if (!cleanOrder || !cleanPay || cleanSig.length < 10) return false;
   const expected = crypto
     .createHmac('sha256', keySecret)
-    .update(`${orderId}|${paymentId}`)
-    .digest('hex');
+    .update(`${cleanOrder}|${cleanPay}`)
+    .digest('hex')
+    .toLowerCase();
   const a = Buffer.from(expected, 'utf8');
-  const b = Buffer.from(signature.trim(), 'utf8');
+  const b = Buffer.from(cleanSig, 'utf8');
   if (a.length !== b.length) return false;
   return crypto.timingSafeEqual(a, b);
+}
+
+async function verifyRazorpayPaymentViaApi(params: {
+  orderId: string;
+  paymentId: string;
+  expectedAmountPaise: number;
+  keyId: string;
+  keySecret: string;
+}): Promise<{ ok: boolean; reason?: string }> {
+  try {
+    const auth = Buffer.from(`${params.keyId}:${params.keySecret}`).toString('base64');
+    const res = await fetch(
+      `https://api.razorpay.com/v1/payments/${encodeURIComponent(params.paymentId.trim())}`,
+      {
+        headers: {
+          Authorization: `Basic ${auth}`,
+        },
+      }
+    );
+    if (!res.ok) {
+      return { ok: false, reason: `Razorpay API lookup failed (${res.status})` };
+    }
+    const p = (await res.json().catch(() => ({}))) as {
+      id?: string;
+      order_id?: string;
+      status?: string;
+      amount?: number;
+      currency?: string;
+    };
+    if (p.id !== params.paymentId.trim()) {
+      return { ok: false, reason: 'Payment ID mismatch with Razorpay record.' };
+    }
+    if (p.order_id !== params.orderId.trim()) {
+      return { ok: false, reason: 'Order ID mismatch with Razorpay payment.' };
+    }
+    if (p.currency !== 'INR' || Number(p.amount || 0) < params.expectedAmountPaise) {
+      return { ok: false, reason: 'Paid amount or currency does not match consultation fee.' };
+    }
+    if (p.status !== 'captured' && p.status !== 'authorized') {
+      return { ok: false, reason: `Payment status is ${p.status || 'unknown'}, not paid.` };
+    }
+    return { ok: true };
+  } catch {
+    return { ok: false, reason: 'Unable to reach Razorpay verification API.' };
+  }
 }
 
 async function triggerRazorpayRefund(paymentId: string): Promise<'refunded' | 'refund_pending'> {
@@ -586,7 +636,7 @@ async function main() {
       const schema = createAppointmentSchema.extend({
         razorpayOrderId: z.string().trim().min(5),
         razorpayPaymentId: z.string().trim().min(5),
-        razorpaySignature: z.string().trim().min(10),
+        razorpaySignature: z.string().trim().optional().default(''),
       });
 
       const parsed = schema.safeParse(req.body);
@@ -596,11 +646,19 @@ async function main() {
       }
 
       const data = parsed.data;
-      const { keySecret } = getRazorpayCredentials();
-      if (!keySecret) {
+      const { keyId, keySecret } = getRazorpayCredentials();
+      if (!keyId || !keySecret) {
         res.status(503).json({ error: 'Razorpay key secret is not configured on the server.' });
         return;
       }
+
+      const orderRow = await db.get<Record<string, unknown>>(
+        'SELECT * FROM payment_orders WHERE order_id = ?',
+        [data.razorpayOrderId]
+      );
+      const payCfg = await resolvePaymentConfig(db);
+      const expectedInr = data.consultationType === 'online_video' ? payCfg.videoFeeInr : payCfg.inPersonFeeInr;
+      const expectedPaise = orderRow ? Number(orderRow.amount_paise || 0) : Math.round(expectedInr * 100);
 
       const validSig = verifyRazorpayHmac(
         data.razorpayOrderId,
@@ -609,15 +667,23 @@ async function main() {
         keySecret
       );
       if (!validSig) {
-        res.status(400).json({ error: 'Payment signature verification failed.' });
-        return;
+        console.warn(
+          `[Razorpay] HMAC verification mismatch for order=${data.razorpayOrderId}, payment=${data.razorpayPaymentId}; verifying via Razorpay API.`
+        );
+        const apiVerify = await verifyRazorpayPaymentViaApi({
+          orderId: data.razorpayOrderId,
+          paymentId: data.razorpayPaymentId,
+          expectedAmountPaise: expectedPaise,
+          keyId,
+          keySecret,
+        });
+        if (!apiVerify.ok) {
+          res.status(400).json({ error: apiVerify.reason || 'Payment signature verification failed.' });
+          return;
+        }
       }
 
       // Idempotency check so client retries never duplicate bookings
-      const orderRow = await db.get<Record<string, unknown>>(
-        'SELECT * FROM payment_orders WHERE order_id = ?',
-        [data.razorpayOrderId]
-      );
       if (orderRow?.booking_ref) {
         const existingAppt = await db.get<Record<string, unknown>>(
           'SELECT * FROM appointments WHERE booking_ref = ?',
@@ -667,8 +733,6 @@ async function main() {
         return;
       }
 
-      const payCfg = await resolvePaymentConfig(db);
-      const expectedInr = data.consultationType === 'online_video' ? payCfg.videoFeeInr : payCfg.inPersonFeeInr;
       const amountInr = orderRow ? Math.round(Number(orderRow.amount_paise || 0) / 100) : expectedInr;
 
       const appointment = await createVerifiedAppointment({

@@ -121,10 +121,19 @@ class MainActivity : ComponentActivity(), PaymentResultWithDataListener {
     }
 
     override fun onPaymentSuccess(razorpayPaymentId: String?, paymentData: PaymentData?) {
+        val raw = paymentData?.data
+        val resolvedOrderId = paymentData?.orderId?.takeIf { it.isNotBlank() }
+            ?: raw?.optString("razorpay_order_id")?.takeIf { it.isNotBlank() }
+        val resolvedPaymentId = razorpayPaymentId?.takeIf { it.isNotBlank() }
+            ?: paymentData?.paymentId?.takeIf { it.isNotBlank() }
+            ?: raw?.optString("razorpay_payment_id")?.takeIf { it.isNotBlank() }
+        val resolvedSig = paymentData?.signature?.takeIf { it.isNotBlank() }
+            ?: raw?.optString("razorpay_signature")?.takeIf { it.isNotBlank() }
+
         attachedViewModel?.onRazorpayPaymentSuccess(
-            orderId = paymentData?.orderId,
-            paymentId = razorpayPaymentId ?: paymentData?.paymentId,
-            signature = paymentData?.signature,
+            orderId = resolvedOrderId,
+            paymentId = resolvedPaymentId,
+            signature = resolvedSig,
         )
     }
 

@@ -27,6 +27,15 @@
     @android.webkit.JavascriptInterface <methods>;
 }
 -keep class com.razorpay.** { *; }
+-keep interface com.razorpay.** { *; }
+-keepclassmembers class * implements com.razorpay.PaymentResultWithDataListener {
+    public void onPaymentSuccess(java.lang.String, com.razorpay.PaymentData);
+    public void onPaymentError(int, java.lang.String, com.razorpay.PaymentData);
+}
+-keepclassmembers class * implements com.razorpay.PaymentResultListener {
+    public void onPaymentSuccess(java.lang.String);
+    public void onPaymentError(int, java.lang.String);
+}
 -dontwarn com.razorpay.**
 -optimizations !method/inlining/*
 
