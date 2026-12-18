@@ -1072,7 +1072,9 @@ async function main() {
       });
     } catch (err) {
       console.error('[Patient OTP Error]', err);
-      res.status(500).json({ error: 'Unable to send verification code right now.' });
+      res.status(500).json({
+        error: err instanceof Error ? err.message : 'Unable to send verification code right now.',
+      });
     }
   });
 

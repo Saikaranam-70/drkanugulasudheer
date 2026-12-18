@@ -38,14 +38,58 @@ function buildOtpEmailText(otp: string): string {
   return `Plus Sixty — Dr. Kanugula Sudheer\n\nYour verification code is: ${otp}\n\nThis code is valid for 10 minutes. Never share this code with anyone.`;
 }
 
+async function sendViaSmtpWithFallback(params: {
+  host: string;
+  ports: number[];
+  user: string;
+  pass: string;
+  from: string;
+  to: string;
+  subject: string;
+  text: string;
+  html: string;
+}): Promise<void> {
+  let lastErr: unknown = null;
+  for (const port of params.ports) {
+    try {
+      const transporter = nodemailer.createTransport({
+        host: params.host,
+        port,
+        secure: port === 465,
+        connectionTimeout: 6000,
+        greetingTimeout: 6000,
+        socketTimeout: 8000,
+        auth: {
+          user: params.user,
+          pass: params.pass,
+        },
+      });
+      await transporter.sendMail({
+        from: params.from,
+        to: params.to,
+        subject: params.subject,
+        text: params.text,
+        html: params.html,
+      });
+      return;
+    } catch (err) {
+      lastErr = err;
+      console.warn(`[Mailer] SMTP port ${port} failed:`, err instanceof Error ? err.message : err);
+    }
+  }
+  const reason = lastErr instanceof Error ? lastErr.message : 'SMTP connection failed';
+  throw new Error(
+    `SMTP email delivery failed (${reason}). If Render blocks SMTP ports, add BREVO_API_KEY (xkeysib-...) on Render for HTTPS delivery.`
+  );
+}
+
 export async function sendPatientOtpEmail(email: string, otp: string): Promise<OtpSendResult> {
   const brevoApiKeyRaw = process.env.BREVO_API_KEY?.trim() || '';
   const brevoSmtpKeyRaw = process.env.BREVO_SMTP_KEY?.trim() || '';
   const brevoSmtpUser = process.env.BREVO_SMTP_USER?.trim() || '';
   const brevoSmtpHost = process.env.BREVO_SMTP_HOST?.trim() || 'smtp-relay.brevo.com';
-  const brevoSmtpPort = Number(process.env.BREVO_SMTP_PORT || 587);
+  const configuredSmtpPort = Number(process.env.BREVO_SMTP_PORT || 2525);
 
-  // Support pasting an xkeysib-... key into BREVO_API_KEY, or an xsmtpsib-... key into either BREVO_SMTP_KEY or BREVO_API_KEY
   const effectiveBrevoApiKey = brevoApiKeyRaw.startsWith('xkeysib-') ? brevoApiKeyRaw : '';
   const effectiveBrevoSmtpKey =
     brevoSmtpKeyRaw || (brevoApiKeyRaw.startsWith('xsmtpsib-') ? brevoApiKeyRaw : '');
@@ -54,11 +98,17 @@ export async function sendPatientOtpEmail(email: string, otp: string): Promise<O
   const html = buildOtpEmailHtml(otp);
   const text = buildOtpEmailText(otp);
 
+  // 1. Prefer HTTPS API (Port 443 — never blocked on Render Free Tier)
   if (effectiveBrevoApiKey) {
-    const rawFrom = process.env.EMAIL_FROM?.trim() || (brevoSmtpUser ? `Plus Sixty — Dr. Kanugula Sudheer <${brevoSmtpUser}>` : 'Plus Sixty — Dr. Kanugula Sudheer <noreply@plussixty.in>');
+    const rawFrom =
+      process.env.EMAIL_FROM?.trim() ||
+      (brevoSmtpUser
+        ? `Plus Sixty — Dr. Kanugula Sudheer <${brevoSmtpUser}>`
+        : 'Plus Sixty — Dr. Kanugula Sudheer <noreply@plussixty.in>');
     const sender = parseSender(rawFrom);
     const response = await fetch('https://api.brevo.com/v3/smtp/email', {
       method: 'POST',
+      signal: AbortSignal.timeout(10000),
       headers: {
         'api-key': effectiveBrevoApiKey,
         'Content-Type': 'application/json',
@@ -81,34 +131,12 @@ export async function sendPatientOtpEmail(email: string, otp: string): Promise<O
     return { deliveredVia: 'email_api' };
   }
 
-  if (effectiveBrevoSmtpKey && brevoSmtpUser) {
-    const rawFrom = process.env.EMAIL_FROM?.trim() || `Plus Sixty — Dr. Kanugula Sudheer <${brevoSmtpUser}>`;
-    const transporter = nodemailer.createTransport({
-      host: brevoSmtpHost,
-      port: Number.isFinite(brevoSmtpPort) ? brevoSmtpPort : 587,
-      secure: brevoSmtpPort === 465,
-      auth: {
-        user: brevoSmtpUser,
-        pass: effectiveBrevoSmtpKey,
-      },
-    });
-
-    await transporter.sendMail({
-      from: rawFrom,
-      to: email,
-      subject,
-      text,
-      html,
-    });
-
-    return { deliveredVia: 'email_api' };
-  }
-
   const resendApiKey = process.env.RESEND_API_KEY?.trim();
   if (resendApiKey) {
     const from = process.env.EMAIL_FROM?.trim() || 'Plus Sixty — Dr. Kanugula Sudheer <onboarding@resend.dev>';
     const response = await fetch('https://api.resend.com/emails', {
       method: 'POST',
+      signal: AbortSignal.timeout(10000),
       headers: {
         Authorization: `Bearer ${resendApiKey}`,
         'Content-Type': 'application/json',
@@ -126,6 +154,32 @@ export async function sendPatientOtpEmail(email: string, otp: string): Promise<O
       const errText = await response.text().catch(() => '');
       throw new Error(`Email delivery failed (${response.status}): ${errText}`);
     }
+
+    return { deliveredVia: 'email_api' };
+  }
+
+  // 2. Brevo SMTP fallback (tries port 2525 & configured port with fast 6s connectionTimeout)
+  if (effectiveBrevoSmtpKey && brevoSmtpUser) {
+    const rawFrom = process.env.EMAIL_FROM?.trim() || `Plus Sixty — Dr. Kanugula Sudheer <${brevoSmtpUser}>`;
+    const candidatePorts = Array.from(
+      new Set(
+        [
+          2525,
+          Number.isFinite(configuredSmtpPort) && configuredSmtpPort > 0 ? configuredSmtpPort : 587,
+        ].filter((p) => p > 0)
+      )
+    );
+    await sendViaSmtpWithFallback({
+      host: brevoSmtpHost,
+      ports: candidatePorts,
+      user: brevoSmtpUser,
+      pass: effectiveBrevoSmtpKey,
+      from: rawFrom,
+      to: email,
+      subject,
+      text,
+      html,
+    });
 
     return { deliveredVia: 'email_api' };
   }
