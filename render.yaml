@@ -22,7 +22,7 @@ services:
       - key: BREVO_API_KEY
         sync: false
       - key: EMAIL_FROM
-        value: "Plus Sixty — Dr. Kanugula Sudheer <c95911001@smtp-brevo.com>"
+        value: "plussixty <saikaranam995@gmail.com>"
       - key: RAZORPAY_KEY_ID
         sync: false
       - key: RAZORPAY_KEY_SECRET

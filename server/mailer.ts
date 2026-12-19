@@ -98,13 +98,13 @@ export async function sendPatientOtpEmail(email: string, otp: string): Promise<O
   const html = buildOtpEmailHtml(otp);
   const text = buildOtpEmailText(otp);
 
+  const defaultFrom = brevoSmtpUser
+    ? `plussixty <${brevoSmtpUser}>`
+    : 'Plus Sixty — Dr. Kanugula Sudheer <noreply@plussixty.in>';
+
   // 1. Prefer HTTPS API (Port 443 — never blocked on Render Free Tier)
   if (effectiveBrevoApiKey) {
-    const rawFrom =
-      process.env.EMAIL_FROM?.trim() ||
-      (brevoSmtpUser
-        ? `Plus Sixty — Dr. Kanugula Sudheer <${brevoSmtpUser}>`
-        : 'Plus Sixty — Dr. Kanugula Sudheer <noreply@plussixty.in>');
+    const rawFrom = process.env.EMAIL_FROM?.trim() || defaultFrom;
     const sender = parseSender(rawFrom);
     const response = await fetch('https://api.brevo.com/v3/smtp/email', {
       method: 'POST',
