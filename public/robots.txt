@@ -2,5 +2,8 @@ User-agent: *
 Allow: /
 Disallow: /admin
 Disallow: /video-room/
+Disallow: /appointment-confirmation
+Disallow: /delete-account
+Disallow: /api/
 
-Sitemap: /sitemap.xml
+Sitemap: https://plussixty.in/sitemap.xml

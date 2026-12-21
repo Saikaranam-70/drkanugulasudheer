@@ -211,6 +211,27 @@ export const api = {
     return res;
   },
 
+  adminRequestPasswordReset: (email: string) =>
+    request<{ ok: boolean; email: string; deliveredVia: string; devOtp?: string; message: string }>(
+      '/api/admin/forgot-password/request',
+      {
+        method: 'POST',
+        body: JSON.stringify({ email }),
+      }
+    ),
+
+  adminResetPassword: (payload: { email: string; otp: string; newPassword: string }) =>
+    request<{ ok: boolean; message: string }>('/api/admin/forgot-password/reset', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  adminChangePassword: (payload: { currentPassword: string; newPassword: string }) =>
+    request<{ ok: boolean; message: string }>('/api/admin/change-password', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
   adminLogout: async () => {
     try {
       await request('/api/admin/logout', { method: 'POST' });

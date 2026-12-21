@@ -26,7 +26,7 @@ import {
   getTodayIST,
 } from './availability.js';
 import { createDatabase, DbClient, initSchema } from './db.js';
-import { sendPatientOtpEmail } from './mailer.js';
+import { sendAdminPasswordResetEmail, sendPatientOtpEmail } from './mailer.js';
 import { seedDatabase } from './seedData.js';
 import { attachVideoSignaling } from './signaling.js';
 
@@ -1569,23 +1569,25 @@ async function main() {
   });
 
   // ==========================================
-  // ADMIN AUTHENTICATION
+  // ADMIN AUTHENTICATION & PASSWORD RECOVERY
   // ==========================================
   app.post('/api/admin/login', async (req, res) => {
     try {
       const schema = z.object({
-        username: z.string().trim().min(1),
+        username: z.string().trim().min(1).optional(),
+        email: z.string().trim().min(1).optional(),
         password: z.string().min(1),
       });
       const parsed = schema.safeParse(req.body);
-      if (!parsed.success) {
-        res.status(400).json({ error: 'Username and password are required.' });
+      const loginId = (parsed.success ? parsed.data.email || parsed.data.username || '' : '').trim().toLowerCase();
+      if (!parsed.success || !loginId) {
+        res.status(400).json({ error: 'Admin email and password are required.' });
         return;
       }
 
       const admin = await db.get<{ id: number; username: string; password_hash: string; role: 'admin' }>(
-        'SELECT * FROM admin_users WHERE username = ?',
-        [parsed.data.username]
+        'SELECT * FROM admin_users WHERE LOWER(username) = ?',
+        [loginId]
       );
 
       if (!admin) {
@@ -1613,6 +1615,159 @@ async function main() {
       });
     } catch {
       res.status(500).json({ error: 'Login failed.' });
+    }
+  });
+
+  app.post('/api/admin/forgot-password/request', async (req, res) => {
+    try {
+      const schema = z.object({
+        email: z.string().trim().email('Please enter your admin email address.'),
+      });
+      const parsed = schema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: parsed.error.issues[0]?.message || 'Valid admin email is required.' });
+        return;
+      }
+
+      const cleanEmail = parsed.data.email.toLowerCase();
+      const admin = await db.get<{ id: number; username: string }>(
+        'SELECT id, username FROM admin_users WHERE LOWER(username) = ?',
+        [cleanEmail]
+      );
+      if (!admin) {
+        res.status(404).json({ error: 'No admin account matches that email address.' });
+        return;
+      }
+
+      const otp = String(crypto.randomInt(100000, 1000000));
+      const otpHash = await bcrypt.hash(otp, 10);
+      const otpKey = `admin-reset:${cleanEmail}`;
+      const now = new Date().toISOString();
+      const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
+
+      await db.run('UPDATE email_otps SET used = 1 WHERE email = ? AND used = 0', [otpKey]);
+      await db.run(
+        'INSERT INTO email_otps (email, otp_hash, expires_at, attempts, used, created_at) VALUES (?, ?, ?, 0, 0, ?)',
+        [otpKey, otpHash, expiresAt, now]
+      );
+
+      const delivery = await sendAdminPasswordResetEmail(cleanEmail, otp);
+      res.json({
+        ok: true,
+        email: cleanEmail,
+        deliveredVia: delivery.deliveredVia,
+        devOtp: delivery.devOtp,
+        message:
+          delivery.deliveredVia === 'email_api'
+            ? `Password reset code sent to ${cleanEmail}.`
+            : 'Reset code generated (demo mode).',
+      });
+    } catch (err) {
+      console.error('[Admin Reset OTP Error]', err);
+      res.status(500).json({
+        error: err instanceof Error ? err.message : 'Unable to send admin reset code right now.',
+      });
+    }
+  });
+
+  app.post('/api/admin/forgot-password/reset', async (req, res) => {
+    try {
+      const schema = z.object({
+        email: z.string().trim().email(),
+        otp: z.string().trim().regex(/^\d{6}$/, 'Enter the 6-digit verification code.'),
+        newPassword: z.string().min(8, 'New password must be at least 8 characters.').max(128),
+      });
+      const parsed = schema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid reset details.' });
+        return;
+      }
+
+      const cleanEmail = parsed.data.email.toLowerCase();
+      const admin = await db.get<{ id: number; username: string }>(
+        'SELECT id, username FROM admin_users WHERE LOWER(username) = ?',
+        [cleanEmail]
+      );
+      if (!admin) {
+        res.status(404).json({ error: 'No admin account matches that email address.' });
+        return;
+      }
+
+      const otpKey = `admin-reset:${cleanEmail}`;
+      const otpRecord = await db.get<{
+        id: number;
+        otp_hash: string;
+        expires_at: string;
+        attempts: number;
+      }>(
+        'SELECT id, otp_hash, expires_at, attempts FROM email_otps WHERE email = ? AND used = 0 ORDER BY id DESC LIMIT 1',
+        [otpKey]
+      );
+
+      if (!otpRecord) {
+        res.status(400).json({ error: 'No active reset code found. Request a new code.' });
+        return;
+      }
+      if (new Date(otpRecord.expires_at).getTime() < Date.now()) {
+        await db.run('UPDATE email_otps SET used = 1 WHERE id = ?', [otpRecord.id]);
+        res.status(400).json({ error: 'Reset code has expired. Please request a new one.' });
+        return;
+      }
+      if (otpRecord.attempts >= 5) {
+        await db.run('UPDATE email_otps SET used = 1 WHERE id = ?', [otpRecord.id]);
+        res.status(429).json({ error: 'Too many incorrect attempts. Please request a new code.' });
+        return;
+      }
+
+      const valid = await bcrypt.compare(parsed.data.otp, otpRecord.otp_hash);
+      if (!valid) {
+        await db.run('UPDATE email_otps SET attempts = attempts + 1 WHERE id = ?', [otpRecord.id]);
+        res.status(401).json({ error: 'Incorrect reset code. Please check your email and try again.' });
+        return;
+      }
+
+      await db.run('UPDATE email_otps SET used = 1 WHERE id = ?', [otpRecord.id]);
+      const newHash = await bcrypt.hash(parsed.data.newPassword, 12);
+      await db.run('UPDATE admin_users SET password_hash = ? WHERE id = ?', [newHash, admin.id]);
+
+      res.json({ ok: true, message: 'Password updated successfully. You can sign in now.' });
+    } catch {
+      res.status(500).json({ error: 'Unable to reset admin password right now.' });
+    }
+  });
+
+  app.post('/api/admin/change-password', requireAdmin, async (req: AuthenticatedRequest, res) => {
+    try {
+      const schema = z.object({
+        currentPassword: z.string().min(1, 'Current password is required.'),
+        newPassword: z.string().min(8, 'New password must be at least 8 characters.').max(128),
+      });
+      const parsed = schema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid password input.' });
+        return;
+      }
+
+      const admin = await db.get<{ id: number; password_hash: string }>(
+        'SELECT id, password_hash FROM admin_users WHERE id = ?',
+        [req.admin!.sub]
+      );
+      if (!admin) {
+        res.status(404).json({ error: 'Admin account not found.' });
+        return;
+      }
+
+      const valid = await bcrypt.compare(parsed.data.currentPassword, admin.password_hash);
+      if (!valid) {
+        res.status(401).json({ error: 'Current password is incorrect.' });
+        return;
+      }
+
+      const newHash = await bcrypt.hash(parsed.data.newPassword, 12);
+      await db.run('UPDATE admin_users SET password_hash = ? WHERE id = ?', [newHash, admin.id]);
+      res.json({ ok: true, message: 'Admin password changed successfully.' });
+    } catch {
+      res.status(500).json({ error: 'Unable to update password right now.' });
     }
   });
 

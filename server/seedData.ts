@@ -307,28 +307,37 @@ Writing down your two or three main questions before the call ensures every conc
 export async function seedDatabase(db: DbClient): Promise<void> {
   const now = new Date().toISOString();
 
-  // 1. Admin user
-  const adminUsername = process.env.ADMIN_USERNAME?.trim() || 'dr.sudheer';
-  const adminPassword = process.env.ADMIN_PASSWORD?.trim() || 'kolors123';
-  const existingAdmin = await db.get<{ id: number; password_hash: string }>(
-    'SELECT id, password_hash FROM admin_users WHERE username = ?',
+  // 1. Admin user (migrate legacy dr.sudheer username cleanly to plussixty9@gmail.com)
+  const adminUsername = (process.env.ADMIN_USERNAME?.trim() || 'plussixty9@gmail.com').toLowerCase();
+  const adminPassword = process.env.ADMIN_PASSWORD?.trim() || 'plussixty@123';
+  const existingAdmin = await db.get<{ id: number; username: string; password_hash: string }>(
+    'SELECT id, username, password_hash FROM admin_users WHERE LOWER(username) = ?',
     [adminUsername]
   );
+
   if (!existingAdmin) {
-    const hash = await bcrypt.hash(adminPassword, 12);
-    await db.run(
-      'INSERT INTO admin_users (username, password_hash, role, created_at) VALUES (?, ?, ?, ?)',
-      [adminUsername, hash, 'admin', now]
+    const legacyAdmin = await db.get<{ id: number; username: string }>(
+      "SELECT id, username FROM admin_users WHERE username = 'dr.sudheer'"
     );
-  } else {
-    const matches = await bcrypt.compare(adminPassword, existingAdmin.password_hash);
-    if (!matches) {
-      const hash = await bcrypt.hash(adminPassword, 12);
-      await db.run('UPDATE admin_users SET password_hash = ? WHERE id = ?', [
+    const hash = await bcrypt.hash(adminPassword, 12);
+    if (legacyAdmin) {
+      await db.run('UPDATE admin_users SET username = ?, password_hash = ? WHERE id = ?', [
+        adminUsername,
         hash,
-        existingAdmin.id,
+        legacyAdmin.id,
       ]);
+    } else {
+      await db.run(
+        'INSERT INTO admin_users (username, password_hash, role, created_at) VALUES (?, ?, ?, ?)',
+        [adminUsername, hash, 'admin', now]
+      );
     }
+  } else if (process.env.FORCE_RESET_ADMIN_PASSWORD === 'true') {
+    const hash = await bcrypt.hash(adminPassword, 12);
+    await db.run('UPDATE admin_users SET password_hash = ? WHERE id = ?', [
+      hash,
+      existingAdmin.id,
+    ]);
   }
 
   // 2. Site config

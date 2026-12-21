@@ -126,6 +126,8 @@ export const AppointmentConfirmationPage: React.FC = () => {
       <SEOHead
         title={`Appointment Confirmation | ${config.doctor.name}`}
         description="View your verified appointment booking reference, scheduled date, time, and consultation instructions."
+        canonicalPath="/appointment-confirmation"
+        noindex
       />
 
       <section className="bg-[#F8FAF9] py-12 sm:py-16 min-h-[80vh]">

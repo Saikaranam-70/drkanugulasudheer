@@ -57,6 +57,8 @@ export const DeleteAccountPage: React.FC = () => {
       <SEOHead
         title={`Account & Data Deletion | Plus Sixty — ${config.doctor.name}`}
         description="Permanently delete your Plus Sixty patient account and personal profile data associated with Dr. Kanugula Sudheer's clinic."
+        canonicalPath="/delete-account"
+        noindex
       />
 
       <section className="bg-[#F8FAF9] py-14 sm:py-20 min-h-[75vh]">

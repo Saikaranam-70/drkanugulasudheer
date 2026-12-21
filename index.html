@@ -1,23 +1,55 @@
 <!doctype html>
-<html lang="en">
+<html lang="en-IN">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="canonical" href="https://plussixty.in/" />
+
     <title>Plus Sixty — Dr. Kanugula Sudheer | MD (General Medicine), FIAMS — Visakhapatnam</title>
     <meta
       name="description"
-      content="Plus Sixty by Dr. Kanugula Sudheer, MD (General Medicine), FIAMS in MVP Colony, Visakhapatnam. Senior citizens deserve personal attention. Book clinic visits or video consultations."
+      content="Plus Sixty by Dr. Kanugula Sudheer, MD (General Medicine), FIAMS in MVP Colony, Visakhapatnam. Senior citizens deserve personal attention. Book clinic visits or online video consultations for diabetes, hypertension, thyroid, and chronic metabolic care."
+    />
+    <meta
+      name="keywords"
+      content="Plus Sixty, plussixty.in, Dr. Kanugula Sudheer, General Medicine Visakhapatnam, Senior Citizen Doctor Visakhapatnam, MVP Colony Physician, Diabetes Care Visakhapatnam, Hypertension Specialist Visakhapatnam, Chronic Metabolic Care, Online Video Doctor Consultation India"
+    />
+    <meta name="author" content="Dr. Kanugula Sudheer, MD (General Medicine), FIAMS" />
+    <meta
+      name="robots"
+      content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1"
     />
     <meta name="theme-color" content="#123C3A" />
+
+    <!-- Local SEO (Visakhapatnam, Andhra Pradesh) -->
+    <meta name="geo.region" content="IN-AP" />
+    <meta name="geo.placename" content="Visakhapatnam" />
+    <meta name="geo.position" content="17.7413;83.3346" />
+    <meta name="ICBM" content="17.7413, 83.3346" />
+
+    <!-- Open Graph -->
     <meta property="og:type" content="website" />
+    <meta property="og:locale" content="en_IN" />
+    <meta property="og:site_name" content="Plus Sixty — Dr. Kanugula Sudheer" />
+    <meta property="og:url" content="https://plussixty.in/" />
     <meta property="og:title" content="Plus Sixty — Dr. Kanugula Sudheer | MD (General Medicine), FIAMS" />
     <meta
       property="og:description"
-      content="Senior citizens deserve personal attention. Assists senior citizens with chronic metabolic conditions at Kaveraa Nilayam, MVP Colony, Visakhapatnam & via online video."
+      content="Senior citizens deserve personal attention. Assisting senior citizens with chronic metabolic conditions at Kaveraa Nilayam, MVP Colony, Visakhapatnam & via secure video consultations."
     />
-    <meta property="og:image" content="/images/doctor-profile.jpeg" />
+    <meta property="og:image" content="https://plussixty.in/images/doctor-profile.jpeg" />
+    <meta property="og:image:alt" content="Dr. Kanugula Sudheer — MD (General Medicine), FIAMS in Visakhapatnam" />
+
+    <!-- Twitter Card -->
     <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:url" content="https://plussixty.in/" />
+    <meta name="twitter:title" content="Plus Sixty — Dr. Kanugula Sudheer | MD (General Medicine), FIAMS" />
+    <meta
+      name="twitter:description"
+      content="Senior citizen & chronic metabolic care by Dr. Kanugula Sudheer in MVP Colony, Visakhapatnam. Book clinic appointments or online video consultations."
+    />
+    <meta name="twitter:image" content="https://plussixty.in/images/doctor-profile.jpeg" />
 
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -29,23 +61,51 @@
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
-        "@type": "Physician",
-        "name": "Dr. Kanugula Sudheer",
-        "medicalSpecialty": "General Medicine",
-        "description": "Dr. Kanugula Sudheer, MD (General Medicine), FIAMS, assisting senior citizens with chronic metabolic conditions in MVP Colony, Visakhapatnam, Andhra Pradesh, India.",
-        "telephone": "+91-9440412613",
-        "address": {
-          "@type": "PostalAddress",
-          "streetAddress": "Kaveraa Nilayam, 1st Line behind TTD Kalyan Mandapam, MVP Colony",
-          "addressLocality": "Visakhapatnam",
-          "addressRegion": "Andhra Pradesh",
-          "addressCountry": "IN"
-        },
-        "availableService": [
-          { "@type": "MedicalTherapy", "name": "Senior Citizen & Chronic Metabolic Care" },
-          { "@type": "MedicalTherapy", "name": "Diabetes Management" },
-          { "@type": "MedicalTherapy", "name": "Hypertension Management" },
-          { "@type": "MedicalTherapy", "name": "Online Video Consultation" }
+        "@graph": [
+          {
+            "@type": "WebSite",
+            "@id": "https://plussixty.in/#website",
+            "url": "https://plussixty.in/",
+            "name": "Plus Sixty — Dr. Kanugula Sudheer",
+            "inLanguage": "en-IN"
+          },
+          {
+            "@type": ["Physician", "MedicalClinic"],
+            "@id": "https://plussixty.in/#physician",
+            "name": "Plus Sixty — Dr. Kanugula Sudheer",
+            "alternateName": "Dr. Kanugula Sudheer Clinic",
+            "url": "https://plussixty.in/",
+            "image": "https://plussixty.in/images/doctor-profile.jpeg",
+            "logo": "https://plussixty.in/favicon.svg",
+            "medicalSpecialty": "General Medicine",
+            "description": "Dr. Kanugula Sudheer, MD (General Medicine), FIAMS, assisting senior citizens with chronic metabolic conditions at Kaveraa Nilayam, MVP Colony, Visakhapatnam, Andhra Pradesh, India.",
+            "telephone": "+91-9440412613",
+            "priceRange": "₹",
+            "address": {
+              "@type": "PostalAddress",
+              "streetAddress": "Kaveraa Nilayam, 1st Line behind TTD Kalyan Mandapam, MVP Colony",
+              "addressLocality": "Visakhapatnam",
+              "addressRegion": "Andhra Pradesh",
+              "addressCountry": "IN"
+            },
+            "geo": {
+              "@type": "GeoCoordinates",
+              "latitude": 17.7413,
+              "longitude": 83.3346
+            },
+            "areaServed": [
+              { "@type": "City", "name": "Visakhapatnam" },
+              { "@type": "State", "name": "Andhra Pradesh" },
+              { "@type": "Country", "name": "India" }
+            ],
+            "availableService": [
+              { "@type": "MedicalTherapy", "name": "Senior Citizen & Chronic Metabolic Care" },
+              { "@type": "MedicalTherapy", "name": "Diabetes Management" },
+              { "@type": "MedicalTherapy", "name": "Blood Pressure & Hypertension Care" },
+              { "@type": "MedicalTherapy", "name": "Thyroid & Digestive Health Consultation" },
+              { "@type": "MedicalTherapy", "name": "Online Video Consultation" }
+            ]
+          }
         ]
       }
     </script>

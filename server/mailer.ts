@@ -15,27 +15,29 @@ function parseSender(rawFrom: string): { name: string; email: string } {
     };
   }
   return {
-    name: 'Plus Sixty — Dr. Kanugula Sudheer',
+    name: 'Plus Sixty',
     email: trimmed,
   };
 }
 
-function buildOtpEmailHtml(otp: string): string {
+function buildCodeEmailHtml(params: {
+  eyebrow: string;
+  heading: string;
+  intro: string;
+  code: string;
+  footerNote: string;
+}): string {
   return `
     <div style="font-family: Arial, sans-serif; max-width: 480px; margin: 0 auto; padding: 24px; border: 1px solid #E2ECE9; border-radius: 16px; background: #F8FAF9;">
-      <p style="font-size: 12px; font-weight: bold; letter-spacing: 1px; color: #1C7770; text-transform: uppercase; margin: 0 0 8px;">Plus Sixty • Dr. Kanugula Sudheer (MD General Medicine)</p>
-      <h2 style="color: #123C3A; margin: 0 0 12px;">Your Verification Code</h2>
-      <p style="color: #4A5E5B; font-size: 14px; line-height: 1.5;">Use the one-time code below to sign in or complete your registration:</p>
+      <p style="font-size: 12px; font-weight: bold; letter-spacing: 1px; color: #1C7770; text-transform: uppercase; margin: 0 0 8px;">${params.eyebrow}</p>
+      <h2 style="color: #123C3A; margin: 0 0 12px;">${params.heading}</h2>
+      <p style="color: #4A5E5B; font-size: 14px; line-height: 1.5;">${params.intro}</p>
       <div style="margin: 20px 0; padding: 16px; background: #123C3A; color: #B9E4D8; font-size: 28px; font-weight: bold; letter-spacing: 6px; text-align: center; border-radius: 12px;">
-        ${otp}
+        ${params.code}
       </div>
-      <p style="color: #71817E; font-size: 12px;">This code is valid for 10 minutes. Never share this code with anyone.</p>
+      <p style="color: #71817E; font-size: 12px;">${params.footerNote}</p>
     </div>
   `;
-}
-
-function buildOtpEmailText(otp: string): string {
-  return `Plus Sixty — Dr. Kanugula Sudheer\n\nYour verification code is: ${otp}\n\nThis code is valid for 10 minutes. Never share this code with anyone.`;
 }
 
 async function sendViaSmtpWithFallback(params: {
@@ -83,7 +85,14 @@ async function sendViaSmtpWithFallback(params: {
   );
 }
 
-export async function sendPatientOtpEmail(email: string, otp: string): Promise<OtpSendResult> {
+async function sendTransactionalEmail(params: {
+  to: string;
+  subject: string;
+  html: string;
+  text: string;
+  devCode: string;
+  logLabel: string;
+}): Promise<OtpSendResult> {
   const brevoApiKeyRaw = process.env.BREVO_API_KEY?.trim() || '';
   const brevoSmtpKeyRaw = process.env.BREVO_SMTP_KEY?.trim() || '';
   const brevoSmtpUser = process.env.BREVO_SMTP_USER?.trim() || '';
@@ -94,18 +103,11 @@ export async function sendPatientOtpEmail(email: string, otp: string): Promise<O
   const effectiveBrevoSmtpKey =
     brevoSmtpKeyRaw || (brevoApiKeyRaw.startsWith('xsmtpsib-') ? brevoApiKeyRaw : '');
 
-  const subject = `${otp} is your Plus Sixty verification code — Dr. Kanugula Sudheer`;
-  const html = buildOtpEmailHtml(otp);
-  const text = buildOtpEmailText(otp);
-
-  const defaultFrom = brevoSmtpUser
-    ? `plussixty <${brevoSmtpUser}>`
-    : 'Plus Sixty — Dr. Kanugula Sudheer <noreply@plussixty.in>';
+  const defaultFrom = process.env.EMAIL_FROM?.trim() || 'Plus Sixty <plussixty9@gmail.com>';
 
   // 1. Prefer HTTPS API (Port 443 — never blocked on Render Free Tier)
   if (effectiveBrevoApiKey) {
-    const rawFrom = process.env.EMAIL_FROM?.trim() || defaultFrom;
-    const sender = parseSender(rawFrom);
+    const sender = parseSender(defaultFrom);
     const response = await fetch('https://api.brevo.com/v3/smtp/email', {
       method: 'POST',
       signal: AbortSignal.timeout(10000),
@@ -116,10 +118,10 @@ export async function sendPatientOtpEmail(email: string, otp: string): Promise<O
       },
       body: JSON.stringify({
         sender,
-        to: [{ email }],
-        subject,
-        htmlContent: html,
-        textContent: text,
+        to: [{ email: params.to }],
+        subject: params.subject,
+        htmlContent: params.html,
+        textContent: params.text,
       }),
     });
 
@@ -133,7 +135,6 @@ export async function sendPatientOtpEmail(email: string, otp: string): Promise<O
 
   const resendApiKey = process.env.RESEND_API_KEY?.trim();
   if (resendApiKey) {
-    const from = process.env.EMAIL_FROM?.trim() || 'Plus Sixty — Dr. Kanugula Sudheer <onboarding@resend.dev>';
     const response = await fetch('https://api.resend.com/emails', {
       method: 'POST',
       signal: AbortSignal.timeout(10000),
@@ -142,11 +143,11 @@ export async function sendPatientOtpEmail(email: string, otp: string): Promise<O
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
-        from,
-        to: [email],
-        subject,
-        html,
-        text,
+        from: defaultFrom,
+        to: [params.to],
+        subject: params.subject,
+        html: params.html,
+        text: params.text,
       }),
     });
 
@@ -160,7 +161,6 @@ export async function sendPatientOtpEmail(email: string, otp: string): Promise<O
 
   // 2. Brevo SMTP fallback (tries port 2525 & configured port with fast 6s connectionTimeout)
   if (effectiveBrevoSmtpKey && brevoSmtpUser) {
-    const rawFrom = process.env.EMAIL_FROM?.trim() || `Plus Sixty — Dr. Kanugula Sudheer <${brevoSmtpUser}>`;
     const candidatePorts = Array.from(
       new Set(
         [
@@ -174,20 +174,54 @@ export async function sendPatientOtpEmail(email: string, otp: string): Promise<O
       ports: candidatePorts,
       user: brevoSmtpUser,
       pass: effectiveBrevoSmtpKey,
-      from: rawFrom,
-      to: email,
-      subject,
-      text,
-      html,
+      from: defaultFrom,
+      to: params.to,
+      subject: params.subject,
+      text: params.text,
+      html: params.html,
     });
 
     return { deliveredVia: 'email_api' };
   }
 
   // Graceful development/demo mode when no email provider is configured
-  console.log(`[Patient OTP] ${email} => ${otp}`);
+  console.log(`[${params.logLabel}] ${params.to} => ${params.devCode}`);
   return {
     deliveredVia: 'dev_console',
-    devOtp: process.env.NODE_ENV === 'production' && process.env.ALLOW_DEV_OTP !== 'true' ? undefined : otp,
+    devOtp: process.env.NODE_ENV === 'production' && process.env.ALLOW_DEV_OTP !== 'true' ? undefined : params.devCode,
   };
+}
+
+export async function sendPatientOtpEmail(email: string, otp: string): Promise<OtpSendResult> {
+  return sendTransactionalEmail({
+    to: email,
+    subject: `${otp} is your Plus Sixty verification code — Dr. Kanugula Sudheer`,
+    html: buildCodeEmailHtml({
+      eyebrow: 'Plus Sixty • Dr. Kanugula Sudheer (MD General Medicine)',
+      heading: 'Your Verification Code',
+      intro: 'Use the one-time code below to sign in or complete your registration:',
+      code: otp,
+      footerNote: 'This code is valid for 10 minutes. Never share this code with anyone.',
+    }),
+    text: `Plus Sixty — Dr. Kanugula Sudheer\n\nYour verification code is: ${otp}\n\nThis code is valid for 10 minutes. Never share this code with anyone.`,
+    devCode: otp,
+    logLabel: 'Patient OTP',
+  });
+}
+
+export async function sendAdminPasswordResetEmail(email: string, otp: string): Promise<OtpSendResult> {
+  return sendTransactionalEmail({
+    to: email,
+    subject: `${otp} — Plus Sixty Admin Password Reset Code`,
+    html: buildCodeEmailHtml({
+      eyebrow: 'Plus Sixty • Doctor Admin Security',
+      heading: 'Admin Password Reset Code',
+      intro: 'A password reset was requested for the Dr. Kanugula Sudheer Practice Console. Enter this code to set a new password:',
+      code: otp,
+      footerNote: 'This code expires in 10 minutes. If you did not request this reset, ignore this email and keep your existing password.',
+    }),
+    text: `Plus Sixty Admin Security\n\nYour password reset code is: ${otp}\n\nThis code expires in 10 minutes. If you did not request a reset, ignore this email.`,
+    devCode: otp,
+    logLabel: 'Admin Reset OTP',
+  });
 }
