@@ -42,7 +42,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.EventNote
 import androidx.compose.material.icons.rounded.CalendarMonth
-import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -65,14 +64,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.drsudheer.clinic.data.HealthArticle
 import com.drsudheer.clinic.notifications.NotificationHelper
 import com.drsudheer.clinic.ui.AuthStage
 import com.drsudheer.clinic.ui.MainViewModel
 import com.drsudheer.clinic.ui.VideoSessionInfo
 import com.drsudheer.clinic.ui.screens.BookAppointmentScreen
 import com.drsudheer.clinic.ui.screens.EmailInputScreen
-import com.drsudheer.clinic.ui.screens.HealthScreen
 import com.drsudheer.clinic.ui.screens.HomeScreen
 import com.drsudheer.clinic.ui.screens.NativeVideoCallDialog
 import com.drsudheer.clinic.ui.screens.NotificationsDialog
@@ -153,7 +150,6 @@ fun ClinicAppRoot(
     val context = androidx.compose.ui.platform.LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     var selectedTab by remember { mutableIntStateOf(0) }
-    var selectedArticle by remember { mutableStateOf<HealthArticle?>(null) }
     var activeVideoSession by remember { mutableStateOf<VideoSessionInfo?>(null) }
     var showNotifications by remember { mutableStateOf(false) }
 
@@ -225,7 +221,6 @@ fun ClinicAppRoot(
                     selectedTab = 2
                 }
                 "book" -> selectedTab = 1
-                "health" -> selectedTab = 3
                 else -> selectedTab = 0
             }
             onConsumeNotificationRoute()
@@ -325,13 +320,6 @@ fun ClinicAppRoot(
                             viewModel.refreshAppointments()
                             selectedTab = 2
                         },
-                        onOpenHealthTab = {
-                            selectedTab = 3
-                        },
-                        onOpenArticle = { art ->
-                            selectedArticle = art
-                            selectedTab = 3
-                        },
                         onJoinVideo = { appt ->
                             val rc = appt.videoRoomCode
                             val tk = appt.videoPatientToken
@@ -380,14 +368,7 @@ fun ClinicAppRoot(
                         },
                     )
 
-                    3 -> HealthScreen(
-                        uiState = uiState,
-                        repository = viewModel.repository,
-                        selectedArticle = selectedArticle,
-                        onSelectArticle = { selectedArticle = it },
-                    )
-
-                    4 -> ProfileScreen(
+                    3 -> ProfileScreen(
                         uiState = uiState,
                         viewModel = viewModel,
                         onRequestOsPermission = requestOsNotificationPermission,
@@ -478,7 +459,6 @@ private fun FloatingGlossyNavBar(
                     0 to Icons.Rounded.Home,
                     1 to Icons.Rounded.CalendarMonth,
                     2 to Icons.AutoMirrored.Rounded.EventNote,
-                    3 to Icons.Rounded.Favorite,
                 )
 
                 iconTabs.forEach { (idx, icon) ->
@@ -514,7 +494,7 @@ private fun FloatingGlossyNavBar(
                 }
 
                 // Profile Initials Avatar Tab
-                val profileSelected = selectedTab == 4
+                val profileSelected = selectedTab == 3
                 Box(
                     modifier = Modifier
                         .size(46.dp)
@@ -523,7 +503,7 @@ private fun FloatingGlossyNavBar(
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null,
-                        ) { onSelectTab(4) },
+                        ) { onSelectTab(3) },
                     contentAlignment = Alignment.Center,
                 ) {
                     Box(

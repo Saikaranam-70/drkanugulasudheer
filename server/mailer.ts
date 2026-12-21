@@ -76,10 +76,20 @@ async function sendViaSmtpWithFallback(params: {
       return;
     } catch (err) {
       lastErr = err;
-      console.warn(`[Mailer] SMTP port ${port} failed:`, err instanceof Error ? err.message : err);
+      const msg = err instanceof Error ? err.message : String(err);
+      console.warn(`[Mailer] SMTP port ${port} failed:`, msg);
+      // Auth/IP rejections (525/535) apply to every port, so fail fast instead of retrying alternate ports
+      if (msg.includes('525') || msg.includes('535')) {
+        break;
+      }
     }
   }
   const reason = lastErr instanceof Error ? lastErr.message : 'SMTP connection failed';
+  if (/525|Unauthorized IP/i.test(reason)) {
+    throw new Error(
+      'Brevo rejected this server IP (525 Unauthorized IP). Disable Authorized IPs restriction in Brevo → Security → Authorized IPs.'
+    );
+  }
   throw new Error(
     `SMTP email delivery failed (${reason}). If Render blocks SMTP ports, add BREVO_API_KEY (xkeysib-...) on Render for HTTPS delivery.`
   );

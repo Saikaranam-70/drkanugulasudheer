@@ -20,7 +20,6 @@ struct DrKanugulaSudheerApp: App {
 struct RootContainerView: View {
     @ObservedObject var viewModel: AppViewModel
     @State private var selectedTab = 0
-    @State private var selectedArticle: HealthArticle?
     @State private var activeVideoSession: VideoCallSessionItem?
 
     private var hasUpcoming: Bool {
@@ -61,10 +60,6 @@ struct RootContainerView: View {
                         HomeView(
                             viewModel: viewModel,
                             onSelectTab: { selectedTab = $0 },
-                            onOpenArticle: { art in
-                                selectedArticle = art
-                                selectedTab = 3
-                            },
                             onJoinVideo: { roomCode, token in
                                 if let appt = viewModel.appointments.first(where: { $0.videoRoomCode == roomCode }) {
                                     activeVideoSession = VideoCallSessionItem(
@@ -98,8 +93,6 @@ struct RootContainerView: View {
                                 }
                             }
                         )
-                    case 3:
-                        HealthView(viewModel: viewModel, selectedArticle: $selectedArticle)
                     default:
                         ProfileView(viewModel: viewModel)
                     }
@@ -135,7 +128,6 @@ private struct FloatingGlossyTabBar: View {
         (0, "house.fill"),
         (1, "calendar"),
         (2, "list.bullet.clipboard"),
-        (3, "heart.fill"),
     ]
 
     var body: some View {
@@ -164,9 +156,9 @@ private struct FloatingGlossyTabBar: View {
             }
 
             // Profile Initials Pill
-            let profileSelected = selectedTab == 4
+            let profileSelected = selectedTab == 3
             Button {
-                selectedTab = 4
+                selectedTab = 3
             } label: {
                 Text(initials)
                     .font(.system(size: 11, weight: .heavy))

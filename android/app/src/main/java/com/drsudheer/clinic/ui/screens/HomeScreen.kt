@@ -20,12 +20,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -66,7 +63,6 @@ import coil3.compose.AsyncImage
 import com.drsudheer.clinic.R
 import com.drsudheer.clinic.data.AppointmentRecord
 import com.drsudheer.clinic.data.ClinicRepository
-import com.drsudheer.clinic.data.HealthArticle
 import com.drsudheer.clinic.data.MedicalService
 import com.drsudheer.clinic.ui.AppUiState
 import com.drsudheer.clinic.ui.theme.BrandMonogram
@@ -82,8 +78,6 @@ fun HomeScreen(
     repository: ClinicRepository,
     onBookMode: (String) -> Unit,
     onOpenVisits: () -> Unit,
-    onOpenHealthTab: () -> Unit,
-    onOpenArticle: (HealthArticle) -> Unit,
     onJoinVideo: (AppointmentRecord) -> Unit,
     onOpenNotifications: () -> Unit,
 ) {
@@ -418,76 +412,6 @@ fun HomeScreen(
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     PrincipleTile("Live Slots", "Zero phone queues", Icons.Rounded.Schedule, Modifier.weight(1f))
                     PrincipleTile("Clinic & Video", "Flexible access", Icons.Rounded.MedicalServices, Modifier.weight(1f))
-                }
-            }
-        }
-
-        // 6. Health Guides Carousel
-        if (uiState.articles.isNotEmpty()) {
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 20.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column {
-                            Text("HEALTH AWARENESS", color = c.secondary, style = MaterialTheme.typography.labelSmall)
-                            Text("Patient Guides", style = MaterialTheme.typography.titleLarge, color = c.textPrimary)
-                        }
-                        TextButton(onClick = onOpenHealthTab) {
-                            Text("See All", color = c.secondary, fontWeight = FontWeight.SemiBold)
-                        }
-                    }
-
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 20.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        items(uiState.articles.take(4), key = { it.slug }) { article ->
-                            Surface(
-                                shape = RoundedCornerShape(20.dp),
-                                color = c.surface,
-                                border = BorderStroke(1.dp, c.hairline),
-                                modifier = Modifier
-                                    .width(250.dp)
-                                    .clickable { onOpenArticle(article) },
-                            ) {
-                                Column {
-                                    AsyncImage(
-                                        model = repository.resolveImageUrl(article.imageUrl),
-                                        contentDescription = article.title,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(110.dp)
-                                            .background(c.mintSoft),
-                                    )
-                                    Column(
-                                        modifier = Modifier.padding(14.dp),
-                                        verticalArrangement = Arrangement.spacedBy(5.dp),
-                                    ) {
-                                        Text(article.category, color = c.secondary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                        Text(
-                                            article.title,
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 14.sp,
-                                            color = c.textPrimary,
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Text("Read Guide", color = c.secondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                                            Spacer(Modifier.width(4.dp))
-                                            Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, tint = c.secondary, modifier = Modifier.size(13.dp))
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
                 }
             }
         }

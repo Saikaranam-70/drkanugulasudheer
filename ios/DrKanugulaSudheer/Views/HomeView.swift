@@ -3,7 +3,6 @@ import SwiftUI
 struct HomeView: View {
     @ObservedObject var viewModel: AppViewModel
     var onSelectTab: (Int) -> Void
-    var onOpenArticle: (HealthArticle) -> Void
     var onJoinVideo: (String, String) -> Void
 
     @State private var selectedService: MedicalService?
@@ -205,47 +204,6 @@ struct HomeView: View {
                         PrincipleBox(icon: "checkmark.shield.fill", title: "Verified Care", subtitle: "Evidence-aligned medicine")
                         PrincipleBox(icon: "clock.fill", title: "Live Slots", subtitle: "Real-time booking schedule")
                         PrincipleBox(icon: "mappin.and.ellipse", title: "Visakhapatnam", subtitle: "MVP Colony & video care")
-                    }
-                }
-
-                // Featured Health Resource
-                if let featured = viewModel.articles.first {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("HEALTH AWARENESS")
-                            .font(.caption2.bold())
-                            .tracking(1)
-                            .foregroundStyle(ClinicTheme.secondary)
-
-                        Button {
-                            onOpenArticle(featured)
-                        } label: {
-                            HStack(spacing: 14) {
-                                AsyncImage(url: APIClient.shared.resolveImageURL(featured.imageUrl)) { img in
-                                    img.resizable().scaledToFill()
-                                } placeholder: {
-                                    ClinicTheme.mintSoft
-                                }
-                                .frame(width: 84, height: 84)
-                                .clipShape(RoundedRectangle(cornerRadius: 16))
-
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(featured.category)
-                                        .font(.caption2.bold())
-                                        .foregroundStyle(ClinicTheme.secondary)
-                                    Text(featured.title)
-                                        .font(.subheadline.bold())
-                                        .foregroundStyle(ClinicTheme.primary)
-                                        .lineLimit(2)
-                                        .multilineTextAlignment(.leading)
-                                    Label("Read Guide", systemImage: "arrow.right")
-                                        .font(.caption.bold())
-                                        .foregroundStyle(ClinicTheme.secondary)
-                                }
-                                Spacer()
-                            }
-                            .padding(12)
-                            .clinicCard(cornerRadius: 20)
-                        }
                     }
                 }
             }

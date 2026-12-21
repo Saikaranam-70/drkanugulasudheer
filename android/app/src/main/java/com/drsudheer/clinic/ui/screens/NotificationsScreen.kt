@@ -307,7 +307,6 @@ fun NotificationsDialog(
                                 val targetTab = when (item.actionTab) {
                                     "visits" -> 2
                                     "book" -> 1
-                                    "health" -> 3
                                     else -> 0
                                 }
                                 onNavigateTab(targetTab)
