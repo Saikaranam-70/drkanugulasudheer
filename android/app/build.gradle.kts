@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -5,34 +7,65 @@ plugins {
     id("org.jetbrains.kotlin.plugin.serialization")
 }
 
+val keystorePropsFile = rootProject.file("keystore.properties")
+val keystoreProps = Properties().apply {
+    if (keystorePropsFile.exists()) {
+        keystorePropsFile.inputStream().use { load(it) }
+    }
+}
+
 android {
     namespace = "com.drsudheer.clinic"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.drsudheer.clinic"
         minSdk = 26
-        targetSdk = 35
-        versionCode = 1
+        targetSdk = 36
+        versionCode = 2
         versionName = "1.0.0"
 
-        // Uses adb reverse tcp:4000 / tcp:5173 for physical USB devices; change to 10.0.2.2 for emulator without adb reverse
-        buildConfigField("String", "API_BASE_URL", "\"http://127.0.0.1:4000\"")
-        buildConfigField("String", "WEB_BASE_URL", "\"http://127.0.0.1:5173\"")
+        ndk {
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+        }
+    }
+
+    signingConfigs {
+        if (keystoreProps.getProperty("storeFile") != null) {
+            create("release") {
+                storeFile = file(keystoreProps.getProperty("storeFile"))
+                storePassword = keystoreProps.getProperty("storePassword")
+                keyAlias = keystoreProps.getProperty("keyAlias")
+                keyPassword = keystoreProps.getProperty("keyPassword")
+            }
+        }
     }
 
     buildTypes {
+        debug {
+            // Uses adb reverse tcp:4000 / tcp:5173 for physical USB devices; change to 10.0.2.2 for emulator without adb reverse
+            buildConfigField("String", "API_BASE_URL", "\"http://127.0.0.1:4000\"")
+            buildConfigField("String", "WEB_BASE_URL", "\"http://127.0.0.1:5173\"")
+            buildConfigField("boolean", "ENABLE_LOGGING", "true")
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            // Production Render backend + Vercel web URL
+            // Production Render backend + plussixty.in live web domain
             buildConfigField("String", "API_BASE_URL", "\"https://dr-kanugula-sudheer-platform.onrender.com\"")
-            buildConfigField("String", "WEB_BASE_URL", "\"https://drkanugulasudheer.vercel.app\"")
+            buildConfigField("String", "WEB_BASE_URL", "\"https://plussixty.in\"")
+            buildConfigField("boolean", "ENABLE_LOGGING", "false")
+        }
+    }
+
+    packaging {
+        jniLibs {
+            useLegacyPackaging = false
         }
     }
 
@@ -72,12 +105,12 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.8.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.1")
 
-    // Image loading for clinic/speciality/article photography
+    // Image loading for clinic/speciality photography
     implementation("io.coil-kt.coil3:coil-compose:3.1.0")
     implementation("io.coil-kt.coil3:coil-network-okhttp:3.1.0")
 
-    // Native Android WebRTC for true in-app video consultations (no WebView UI)
-    implementation("io.getstream:stream-webrtc-android:1.2.2")
+    // Native Android WebRTC (1.3.10+ includes 16 KB ELF page alignment for Android 15/16)
+    implementation("io.getstream:stream-webrtc-android:1.3.10")
 
     // Reliable background notification sync even when app is closed
     implementation("androidx.work:work-runtime-ktx:2.10.0")

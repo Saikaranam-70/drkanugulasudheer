@@ -91,12 +91,18 @@ export const ContactPage: React.FC = () => {
                 <div className="flex items-start gap-3">
                   <Phone className="h-5 w-5 text-[#1C7770] shrink-0 mt-0.5" />
                   <div>
-                    <p className="text-xs uppercase tracking-wider text-[#71817E]">Phone Number</p>
+                    <p className="text-xs uppercase tracking-wider text-[#71817E]">Phone & Support Email</p>
                     <a
                       href={`tel:${config.doctor.phone}`}
-                      className="font-semibold text-[#123C3A] hover:text-[#1C7770]"
+                      className="font-semibold text-[#123C3A] hover:text-[#1C7770] block"
                     >
                       {config.doctor.phone}
+                    </a>
+                    <a
+                      href={`mailto:${config.doctor.email || 'plussixty9@gmail.com'}`}
+                      className="text-xs font-medium text-[#1C7770] hover:underline"
+                    >
+                      {config.doctor.email || 'plussixty9@gmail.com'}
                     </a>
                   </div>
                 </div>

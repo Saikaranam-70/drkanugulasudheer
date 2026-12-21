@@ -1047,7 +1047,12 @@ async function main() {
       }
 
       const email = parsed.data.email.toLowerCase();
-      const otp = String(crypto.randomInt(100000, 1000000));
+      const reviewerEmail = (process.env.REVIEWER_DEMO_EMAIL || '').trim().toLowerCase();
+      const reviewerOtp = (process.env.REVIEWER_DEMO_OTP || '').trim();
+      const isReviewerDemo =
+        Boolean(reviewerEmail && reviewerOtp && /^\d{6}$/.test(reviewerOtp) && email === reviewerEmail);
+
+      const otp = isReviewerDemo ? reviewerOtp : String(crypto.randomInt(100000, 1000000));
       const otpHash = await bcrypt.hash(otp, 10);
       const now = new Date().toISOString();
       const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
@@ -1057,6 +1062,16 @@ async function main() {
         'INSERT INTO email_otps (email, otp_hash, expires_at, attempts, used, created_at) VALUES (?, ?, ?, 0, 0, ?)',
         [email, otpHash, expiresAt, now]
       );
+
+      if (isReviewerDemo) {
+        res.json({
+          ok: true,
+          email,
+          deliveredVia: 'reviewer_test',
+          message: 'Verification code ready. Enter the Play Console test OTP to continue.',
+        });
+        return;
+      }
 
       const delivery = await sendPatientOtpEmail(email, otp);
 

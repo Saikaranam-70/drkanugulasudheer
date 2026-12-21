@@ -3,6 +3,8 @@ package com.drsudheer.clinic.ui.screens
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -63,6 +65,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.drsudheer.clinic.BuildConfig
 import com.drsudheer.clinic.data.CalendarDayStatus
 import com.drsudheer.clinic.ui.AppUiState
 import com.drsudheer.clinic.ui.MainViewModel
@@ -586,6 +589,59 @@ fun BookAppointmentScreen(
                         color = SurfaceWhite,
                         fontWeight = FontWeight.Bold,
                         fontSize = 15.sp,
+                    )
+                }
+            }
+
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = "By booking or paying, you agree to our policies:",
+                    fontSize = 11.sp,
+                    color = c.textMuted,
+                    textAlign = TextAlign.Center,
+                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "Terms & Conditions",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = c.secondary,
+                        modifier = Modifier.clickable {
+                            context.startActivity(
+                                Intent(Intent.ACTION_VIEW, Uri.parse("${BuildConfig.WEB_BASE_URL}/terms-and-conditions")),
+                            )
+                        },
+                    )
+                    Text("•", fontSize = 11.sp, color = c.textMuted)
+                    Text(
+                        text = "Refund Policy",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = c.secondary,
+                        modifier = Modifier.clickable {
+                            context.startActivity(
+                                Intent(Intent.ACTION_VIEW, Uri.parse("${BuildConfig.WEB_BASE_URL}/refund-policy")),
+                            )
+                        },
+                    )
+                    Text("•", fontSize = 11.sp, color = c.textMuted)
+                    Text(
+                        text = "Privacy Policy",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = c.secondary,
+                        modifier = Modifier.clickable {
+                            context.startActivity(
+                                Intent(Intent.ACTION_VIEW, Uri.parse("${BuildConfig.WEB_BASE_URL}/privacy-policy")),
+                            )
+                        },
                     )
                 }
             }

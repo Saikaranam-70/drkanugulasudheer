@@ -435,8 +435,12 @@ fun ProfileScreen(
                     activeDoc = LegalDocType.PRICING
                 }
                 HorizontalDivider(color = c.hairline, modifier = Modifier.padding(horizontal = 16.dp))
-                SettingsRow(Icons.Rounded.SupportAgent, "Patient Support", "Call ${uiState.siteConfig.doctor.phone} • Visakhapatnam") {
-                    context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:${uiState.siteConfig.doctor.phone}")))
+                SettingsRow(Icons.Rounded.SupportAgent, "Patient Support & Contact Page", "Call ${uiState.siteConfig.doctor.phone} or open contact page") {
+                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("${BuildConfig.WEB_BASE_URL}/contact")))
+                }
+                HorizontalDivider(color = c.hairline, modifier = Modifier.padding(horizontal = 16.dp))
+                SettingsRow(Icons.Rounded.DeleteForever, "Web Account Deletion Portal", "${BuildConfig.WEB_BASE_URL}/delete-account") {
+                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("${BuildConfig.WEB_BASE_URL}/delete-account")))
                 }
             }
         }
@@ -529,7 +533,7 @@ fun ProfileScreen(
             title = { Text("Delete Account & Data?", color = c.danger) },
             text = {
                 Text(
-                    "This permanently deletes your registered email profile and OTP records from our server.",
+                    "This permanently deletes your registered email profile, notification inbox, and OTP records from our server immediately. Statutory billing/tax references may be retained only as required by law.",
                     color = c.textMuted,
                     fontSize = 13.sp,
                 )
@@ -614,6 +618,15 @@ private fun LegalDocumentDialog(
         LegalDocType.TELEMEDICINE -> "Telemedicine & Video Consent"
         LegalDocType.EMERGENCY -> "Medical Emergency Disclaimer"
         LegalDocType.CLINIC_INFO -> "Physician & Clinic Details"
+    }
+
+    val webPolicyUrl: String? = when (doc) {
+        LegalDocType.PRIVACY -> "${BuildConfig.WEB_BASE_URL}/privacy-policy"
+        LegalDocType.TERMS -> "${BuildConfig.WEB_BASE_URL}/terms-and-conditions"
+        LegalDocType.REFUND -> "${BuildConfig.WEB_BASE_URL}/refund-policy"
+        LegalDocType.PRICING -> "${BuildConfig.WEB_BASE_URL}/pricing"
+        LegalDocType.CLINIC_INFO -> "${BuildConfig.WEB_BASE_URL}/contact"
+        else -> null
     }
 
     val sections: List<Pair<String, String>> = when (doc) {
@@ -707,6 +720,19 @@ private fun LegalDocumentDialog(
                             Text(heading, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = c.textPrimary)
                             Text(body, style = MaterialTheme.typography.bodyMedium, color = c.textMuted, lineHeight = 20.sp)
                         }
+                    }
+                }
+
+                if (webPolicyUrl != null) {
+                    val context = LocalContext.current
+                    PrimaryClinicButton(
+                        onClick = {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(webPolicyUrl)))
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        height = 48.dp,
+                    ) {
+                        Text("View Full Policy on Website", color = SurfaceWhite, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }

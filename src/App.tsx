@@ -49,6 +49,7 @@ export const App: React.FC = () => {
             <Route path="/appointment-confirmation" element={<AppointmentConfirmationPage />} />
             <Route path="/privacy-policy" element={<PrivacyPolicyPage />} />
             <Route path="/terms" element={<TermsPage />} />
+            <Route path="/terms-and-conditions" element={<TermsPage />} />
             <Route path="/refund-policy" element={<RefundPolicyPage />} />
             <Route path="/delete-account" element={<DeleteAccountPage />} />
           </Route>

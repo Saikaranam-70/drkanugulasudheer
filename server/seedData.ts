@@ -9,7 +9,7 @@ export const DEFAULT_SITE_CONFIG = {
     location: 'Visakhapatnam, Andhra Pradesh, India',
     phone: '9440412613',
     whatsappNumber: '919440412613',
-    email: '',
+    email: 'plussixty9@gmail.com',
     yearsExperience: '',
     hospitalAffiliations: '',
     registrationNumber: '',
@@ -380,6 +380,10 @@ export async function seedDatabase(db: DbClient): Promise<void> {
           cfg.doctor.detailedBio = DEFAULT_SITE_CONFIG.doctor.detailedBio;
           dirty = true;
         }
+        if (!cfg.doctor?.email) {
+          cfg.doctor.email = DEFAULT_SITE_CONFIG.doctor.email;
+          dirty = true;
+        }
         if (String(cfg.clinic?.clinicAddress || '').includes('Srikakulam') || String(cfg.clinic?.clinicAddress || '').includes('to be updated')) {
           cfg.clinic.clinicName = DEFAULT_SITE_CONFIG.clinic.clinicName;
           cfg.clinic.clinicAddress = DEFAULT_SITE_CONFIG.clinic.clinicAddress;
@@ -471,6 +475,33 @@ export async function seedDatabase(db: DbClient): Promise<void> {
           article.featured,
           article.published,
           article.reviewStatus,
+          now,
+          now,
+        ]
+      );
+    }
+  }
+
+  // 5. Designated Google Play Reviewer Demo Patient (configured strictly via env vars)
+  const reviewerEmail = (process.env.REVIEWER_DEMO_EMAIL || '').trim().toLowerCase();
+  const reviewerOtp = (process.env.REVIEWER_DEMO_OTP || '').trim();
+  if (reviewerEmail && /^\d{6}$/.test(reviewerOtp)) {
+    const existingReviewer = await db.get<{ id: number }>(
+      'SELECT id FROM patients WHERE email = ?',
+      [reviewerEmail]
+    );
+    if (!existingReviewer) {
+      await db.run(
+        `INSERT INTO patients (email, full_name, phone, age, gender, blood_group, city, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          reviewerEmail,
+          'Play Store Reviewer',
+          '9440412613',
+          64,
+          'Male',
+          'O+',
+          'Visakhapatnam',
           now,
           now,
         ]

@@ -89,7 +89,13 @@ export const RefundPolicyPage: React.FC = () => {
               <p className="text-sm text-[#172B2A]/85 flex items-center gap-2">
                 <Phone className="h-4 w-4 text-[#1C7770] shrink-0" />
                 <span>
-                  Phone / WhatsApp Helpdesk: <strong>{config.doctor.phone}</strong>
+                  Phone / WhatsApp Helpdesk: <strong>{config.doctor.phone}</strong> • Email:{' '}
+                  <a
+                    href={`mailto:${config.doctor.email || 'plussixty9@gmail.com'}`}
+                    className="text-[#1C7770] font-semibold underline"
+                  >
+                    {config.doctor.email || 'plussixty9@gmail.com'}
+                  </a>
                 </span>
               </p>
               <p className="text-sm text-[#71817E] flex items-start gap-2">

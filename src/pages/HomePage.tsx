@@ -5,17 +5,26 @@ import {
   ArrowRight,
   CalendarCheck,
   Clock,
+  Download,
   Heart,
   HeartHandshake,
   MapPin,
   Phone,
   ShieldCheck,
+  Smartphone,
   Stethoscope,
   UserRound,
   Video,
 } from 'lucide-react';
+import { BrandMonogram } from '../components/BrandMonogram';
 import { DoctorPortrait } from '../components/DoctorPortrait';
 import { SEOHead } from '../components/SEOHead';
+import {
+  APK_FILENAME,
+  APP_VERSION,
+  HAS_LIVE_PLAY_STORE,
+  PRIMARY_ANDROID_DOWNLOAD_URL,
+} from '../config/appDownload';
 import { useSiteConfig } from '../context/SiteConfigContext';
 import { api } from '../services/api';
 import { HealthArticle } from '../types';
@@ -564,6 +573,57 @@ export const HomePage: React.FC = () => {
                                               </div>
                                             </section>
                                           )}
+
+                                          {/* ANDROID APP DOWNLOAD SECTION */}
+                                          <section className="mx-auto max-w-7xl px-4 pt-14 sm:px-6 lg:px-8">
+                                            <div className="rounded-[28px] bg-[#F2F8F6] border border-[#123C3A]/12 p-7 sm:p-10 flex flex-col lg:flex-row lg:items-center justify-between gap-8">
+                                              <div className="flex items-start gap-4 sm:gap-5 max-w-2xl">
+                                                <BrandMonogram variant="dark" size="lg" />
+                                                <div className="space-y-2">
+                                                  <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#1C7770] inline-flex items-center gap-1.5">
+                                                    <Smartphone className="h-3.5 w-3.5" />
+                                                    Plus Sixty Mobile App (Android)
+                                                  </p>
+                                                  <h2 className="font-heading text-2xl sm:text-3xl font-bold text-[#123C3A]">
+                                                    Book visits & join video calls from your phone.
+                                                  </h2>
+                                                  <p className="text-sm text-[#71817E] leading-relaxed">
+                                                    {HAS_LIVE_PLAY_STORE
+                                                      ? 'Install the official Plus Sixty Android app from Google Play for instant slot booking, reminders, and in-app video consultations.'
+                                                      : `Download the official signed Plus Sixty Android APK (v${APP_VERSION}) directly while Google Play Store review is in progress.`}
+                                                  </p>
+                                                </div>
+                                              </div>
+
+                                              <div className="flex flex-col sm:flex-row lg:flex-col items-stretch sm:items-center lg:items-end gap-2.5 shrink-0">
+                                                {HAS_LIVE_PLAY_STORE ? (
+                                                  <a
+                                                    href={PRIMARY_ANDROID_DOWNLOAD_URL}
+                                                    target="_blank"
+                                                    rel="noopener noreferrer"
+                                                    className="inline-flex items-center justify-center gap-2.5 rounded-full bg-[#123C3A] px-7 py-4 text-sm font-bold text-white hover:bg-[#1C7770] transition-colors shadow-sm"
+                                                  >
+                                                    <Download className="h-4 w-4 text-[#B9E4D8]" />
+                                                    <span>Get on Google Play</span>
+                                                  </a>
+                                                ) : (
+                                                  <a
+                                                    href={PRIMARY_ANDROID_DOWNLOAD_URL}
+                                                    download={APK_FILENAME}
+                                                    className="inline-flex items-center justify-center gap-2.5 rounded-full bg-[#123C3A] px-7 py-4 text-sm font-bold text-white hover:bg-[#1C7770] transition-colors shadow-sm"
+                                                  >
+                                                    <Download className="h-4 w-4 text-[#B9E4D8]" />
+                                                    <span>Download Android App (APK)</span>
+                                                  </a>
+                                                )}
+                                                <span className="text-[11px] text-[#71817E] text-center lg:text-right">
+                                                  {HAS_LIVE_PLAY_STORE
+                                                    ? `Official Release • v${APP_VERSION}`
+                                                    : `Signed Release APK • v${APP_VERSION} • Android 8.0+`}
+                                                </span>
+                                              </div>
+                                            </div>
+                                          </section>
 
                                           {/* I. FINAL CTA */}
                                           <section className="mx-auto max-w-7xl px-4 pt-14 sm:px-6 lg:px-8">

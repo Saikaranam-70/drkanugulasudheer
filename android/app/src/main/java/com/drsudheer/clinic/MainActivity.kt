@@ -43,11 +43,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.EventNote
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -152,6 +156,7 @@ fun ClinicAppRoot(
     var selectedTab by remember { mutableIntStateOf(0) }
     var activeVideoSession by remember { mutableStateOf<VideoSessionInfo?>(null) }
     var showNotifications by remember { mutableStateOf(false) }
+    var showNotificationRationaleDialog by remember { mutableStateOf(false) }
 
     val notifPermLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
@@ -173,7 +178,7 @@ fun ClinicAppRoot(
                 Manifest.permission.POST_NOTIFICATIONS,
             ) == PackageManager.PERMISSION_GRANTED
             if (!granted) {
-                notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                showNotificationRationaleDialog = true
             } else {
                 openSystemNotificationSettings()
             }
@@ -207,7 +212,7 @@ fun ClinicAppRoot(
             ) == PackageManager.PERMISSION_GRANTED
             if (!alreadyAsked && !granted) {
                 prefs.edit().putBoolean("asked_post_notif_perm", true).apply()
-                notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                showNotificationRationaleDialog = true
             }
         }
     }
@@ -412,6 +417,46 @@ fun ClinicAppRoot(
                     onNavigateTab = { tab ->
                         if (tab == 2) viewModel.refreshAppointments()
                         selectedTab = tab
+                    },
+                )
+            }
+
+            if (showNotificationRationaleDialog && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                AlertDialog(
+                    onDismissRequest = { showNotificationRationaleDialog = false },
+                    containerColor = c.surface,
+                    title = {
+                        Text(
+                            text = "Stay Updated on Appointments",
+                            color = c.textPrimary,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    },
+                    text = {
+                        Text(
+                            text = "Plus Sixty sends notifications for booking confirmations, video consultation room alerts, and 24-hour / 30-minute visit reminders. You can customize or disable alerts anytime in Profile.",
+                            color = c.textMuted,
+                            fontSize = 13.sp,
+                        )
+                    },
+                    confirmButton = {
+                        Button(
+                            onClick = {
+                                showNotificationRationaleDialog = false
+                                notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = c.primary,
+                                contentColor = Color.White,
+                            ),
+                        ) {
+                            Text("Allow Notifications", color = Color.White, fontWeight = FontWeight.SemiBold)
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { showNotificationRationaleDialog = false }) {
+                            Text("Not Now", color = c.textMuted)
+                        }
                     },
                 )
             }

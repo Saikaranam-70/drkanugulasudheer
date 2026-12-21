@@ -1,7 +1,12 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { MapPin, Phone, Video, CalendarCheck, ShieldAlert } from 'lucide-react';
+import { MapPin, Phone, Video, CalendarCheck, ShieldAlert, Download } from 'lucide-react';
 import { useSiteConfig } from '../context/SiteConfigContext';
+import {
+  APK_FILENAME,
+  HAS_LIVE_PLAY_STORE,
+  PRIMARY_ANDROID_DOWNLOAD_URL,
+} from '../config/appDownload';
 import { BrandMonogram } from './BrandMonogram';
 
 export const Footer: React.FC = () => {
@@ -81,6 +86,28 @@ export const Footer: React.FC = () => {
                   Check Booking Status
                 </Link>
               </li>
+              <li>
+                {HAS_LIVE_PLAY_STORE ? (
+                  <a
+                    href={PRIMARY_ANDROID_DOWNLOAD_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 hover:text-white transition-colors"
+                  >
+                    <Download className="h-3.5 w-3.5 text-[#B9E4D8]" />
+                    Get Android App (Play Store)
+                  </a>
+                ) : (
+                  <a
+                    href={PRIMARY_ANDROID_DOWNLOAD_URL}
+                    download={APK_FILENAME}
+                    className="inline-flex items-center gap-1.5 hover:text-white transition-colors"
+                  >
+                    <Download className="h-3.5 w-3.5 text-[#B9E4D8]" />
+                    Download Android App (APK)
+                  </a>
+                )}
+              </li>
             </ul>
           </div>
 
@@ -92,7 +119,7 @@ export const Footer: React.FC = () => {
             <ul className="space-y-2.5 text-sm text-white/80">
               <li><Link to="/pricing" className="hover:text-white transition-colors">Consultation Fees</Link></li>
               <li><Link to="/privacy-policy" className="hover:text-white transition-colors">Privacy Policy</Link></li>
-              <li><Link to="/terms" className="hover:text-white transition-colors">Terms & Conditions</Link></li>
+              <li><Link to="/terms-and-conditions" className="hover:text-white transition-colors">Terms & Conditions</Link></li>
               <li><Link to="/refund-policy" className="hover:text-white transition-colors">Refund & Cancellation Policy</Link></li>
               <li><Link to="/delete-account" className="hover:text-white transition-colors">Delete Account & Data</Link></li>
               <li><Link to="/admin" className="hover:text-white transition-colors">Doctor Admin Portal</Link></li>

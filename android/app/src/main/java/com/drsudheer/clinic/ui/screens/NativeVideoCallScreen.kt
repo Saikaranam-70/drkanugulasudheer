@@ -2,10 +2,13 @@ package com.drsudheer.clinic.ui.screens
 
 import android.Manifest
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.AudioManager
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.RepeatMode
@@ -144,17 +147,14 @@ fun NativeVideoCallDialog(
         )
     }
 
+    var hasRequestedOnce by remember { mutableStateOf(false) }
+
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
     ) { result ->
+        hasRequestedOnce = true
         permissionsReady = result[Manifest.permission.CAMERA] == true &&
             result[Manifest.permission.RECORD_AUDIO] == true
-    }
-
-    LaunchedEffect(Unit) {
-        if (!permissionsReady) {
-            permissionLauncher.launch(arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO))
-        }
     }
 
     Dialog(
@@ -180,7 +180,7 @@ fun NativeVideoCallDialog(
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        text = "Please grant camera and microphone permissions to join your private consultation with Dr. Kanugula Sudheer.",
+                        text = "Your camera and microphone are used strictly for live encrypted audio and video during your private consultation with Dr. Kanugula Sudheer. Consultations are never recorded or stored.",
                         color = Color(0xFFAEC2BE),
                         fontSize = 14.sp,
                     )
@@ -191,7 +191,21 @@ fun NativeVideoCallDialog(
                         containerColor = MintAccent,
                         contentColor = Color(0xFF123C3A),
                     ) {
-                        Text("Allow Camera & Mic", color = Color(0xFF123C3A), fontWeight = FontWeight.Bold)
+                        Text("Continue & Allow Camera & Mic", color = Color(0xFF123C3A), fontWeight = FontWeight.Bold)
+                    }
+                    if (hasRequestedOnce) {
+                        PrimaryClinicButton(
+                            onClick = {
+                                val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                    data = Uri.fromParts("package", context.packageName, null)
+                                }
+                                context.startActivity(intent)
+                            },
+                            containerColor = Color.White.copy(alpha = 0.14f),
+                            contentColor = SurfaceWhite,
+                        ) {
+                            Text("Open App Settings", color = SurfaceWhite, fontWeight = FontWeight.SemiBold)
+                        }
                     }
                 }
             }

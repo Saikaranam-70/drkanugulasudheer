@@ -183,6 +183,30 @@ export const DeleteAccountPage: React.FC = () => {
               </div>
             )}
           </div>
+
+          <div className="rounded-3xl bg-white p-6 sm:p-8 hairline-border space-y-4 text-sm text-[#172B2A]/85">
+            <h2 className="font-heading text-lg font-bold text-[#123C3A]">
+              Data Deletion & Retention Summary
+            </h2>
+            <ul className="list-disc pl-5 space-y-1.5">
+              <li>
+                <strong>Deleted Immediately:</strong> Registered patient profile (name, email, phone, age, gender, blood group, city), notification inbox, and OTP verification records.
+              </li>
+              <li>
+                <strong>Retained Strictly for Legal Compliance:</strong> Statutory appointment/payment accounting references (Razorpay order/payment IDs) where required under Indian tax or medical recordkeeping regulations.
+              </li>
+              <li>
+                <strong>Timeline & Manual Assistance:</strong> Automated deletions above complete immediately upon OTP verification. You can also email{' '}
+                <a
+                  href={`mailto:${config.doctor.email || 'plussixty9@gmail.com'}?subject=Plus%20Sixty%20Account%20Deletion%20Request`}
+                  className="text-[#1C7770] font-semibold underline"
+                >
+                  {config.doctor.email || 'plussixty9@gmail.com'}
+                </a>{' '}
+                (or call <strong>{config.doctor.phone}</strong>) for assisted deletion within 7 working days.
+              </li>
+            </ul>
+          </div>
         </div>
       </section>
     </>
