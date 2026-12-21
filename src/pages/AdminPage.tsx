@@ -306,7 +306,7 @@ export const AdminPage: React.FC = () => {
                     autoComplete="username"
                     value={emailInput}
                     onChange={(e) => setEmailInput(e.target.value)}
-                    placeholder="plussixty9@gmail.com"
+                    placeholder="Enter admin email"
                     className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-sm text-slate-900 focus:bg-white focus:border-[#1C7770] focus:outline-none"
                   />
                 </div>
@@ -321,7 +321,7 @@ export const AdminPage: React.FC = () => {
                       onClick={() => {
                         setLoginError(null);
                         setLoginNotice(null);
-                        setResetEmail(emailInput.includes('@') ? emailInput : 'plussixty9@gmail.com');
+                        setResetEmail(emailInput.includes('@') ? emailInput : '');
                         setAuthView('forgot_request');
                       }}
                       className="text-xs font-semibold text-[#1C7770] hover:underline"
@@ -381,7 +381,7 @@ export const AdminPage: React.FC = () => {
                     required
                     value={resetEmail}
                     onChange={(e) => setResetEmail(e.target.value)}
-                    placeholder="plussixty9@gmail.com"
+                    placeholder="Enter admin email"
                     className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-sm text-slate-900 focus:bg-white focus:border-[#1C7770] focus:outline-none"
                   />
                 </div>
