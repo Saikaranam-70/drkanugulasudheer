@@ -53,21 +53,6 @@ export interface SiteConfig {
   services: MedicalService[];
 }
 
-export interface HealthArticle {
-  id: number;
-  slug: string;
-  title: string;
-  category: string;
-  summary: string;
-  content: string;
-  imageUrl: string;
-  readTime: string;
-  featured: boolean;
-  published?: boolean;
-  reviewStatus: string;
-  createdAt?: string;
-}
-
 export interface SlotInfo {
   time: string;
   label: string;

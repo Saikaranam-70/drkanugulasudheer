@@ -1,38 +1,17 @@
 import React, { useEffect, useState } from 'react';
-import { Plus, Save, Trash2 } from 'lucide-react';
+import { Save } from 'lucide-react';
 import { useSiteConfig } from '../../context/SiteConfigContext';
 import { api } from '../../services/api';
-import { HealthArticle, SiteConfig } from '../../types';
+import { SiteConfig } from '../../types';
 
 export const AdminContentPanel: React.FC = () => {
   const { config, refreshConfig } = useSiteConfig();
   const [draft, setDraft] = useState<SiteConfig>(config);
-  const [articles, setArticles] = useState<HealthArticle[]>([]);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
-
-  const [newArticle, setNewArticle] = useState({
-    title: '',
-    category: 'General Wellness',
-    summary: '',
-    content: '',
-    imageUrl: '/images/generated/article-wellness.jpg',
-    readTime: '4 min read',
-    featured: false,
-    published: true,
-    reviewStatus: 'Educational Resource — Reviewed by Practice',
-  });
 
   useEffect(() => {
     setDraft(config);
   }, [config]);
-
-  const loadArticles = () => {
-    api.adminGetArticles().then((res) => setArticles(res.articles)).catch(() => {});
-  };
-
-  useEffect(() => {
-    loadArticles();
-  }, []);
 
   const handleSaveConfig = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -40,38 +19,6 @@ export const AdminContentPanel: React.FC = () => {
     await api.adminUpdateConfig(draft);
     await refreshConfig();
     setSavedNotice('Website profile, clinic, and service content saved.');
-  };
-
-  const handleCreateArticle = async (e: React.FormEvent) => {
-    e.preventDefault();
-    await api.adminCreateArticle(newArticle);
-    setNewArticle({
-      title: '',
-      category: 'General Wellness',
-      summary: '',
-      content: '',
-      imageUrl: '/images/generated/article-wellness.jpg',
-      readTime: '4 min read',
-      featured: false,
-      published: true,
-      reviewStatus: 'Educational Resource — Reviewed by Practice',
-    });
-    loadArticles();
-  };
-
-  const toggleArticlePublish = async (article: HealthArticle) => {
-    await api.adminUpdateArticle(article.id, {
-      title: article.title,
-      category: article.category,
-      summary: article.summary,
-      content: article.content,
-      imageUrl: article.imageUrl,
-      readTime: article.readTime,
-      featured: article.featured,
-      published: !article.published,
-      reviewStatus: article.reviewStatus,
-    });
-    loadArticles();
   };
 
   return (
@@ -312,89 +259,6 @@ export const AdminContentPanel: React.FC = () => {
         </div>
       </form>
 
-      {/* Health Articles Manager */}
-      <div className="rounded-2xl bg-white p-6 border border-slate-200 space-y-5">
-        <h3 className="font-heading text-base font-bold text-slate-900">
-          Health Resources & Articles
-        </h3>
-
-        <form onSubmit={handleCreateArticle} className="grid grid-cols-1 md:grid-cols-2 gap-3 bg-slate-50 p-4 rounded-xl">
-          <input
-            type="text"
-            required
-            placeholder="Article title"
-            value={newArticle.title}
-            onChange={(e) => setNewArticle({ ...newArticle, title: e.target.value })}
-            className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm"
-          />
-          <select
-            value={newArticle.category}
-            onChange={(e) => setNewArticle({ ...newArticle, category: e.target.value })}
-            className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm"
-          >
-            <option>Diabetes</option>
-            <option>Blood Pressure</option>
-            <option>General Wellness</option>
-            <option>Preventive Health</option>
-            <option>Nutrition</option>
-            <option>Healthy Lifestyle</option>
-            <option>Common Infections</option>
-          </select>
-          <input
-            type="text"
-            required
-            placeholder="Short summary"
-            value={newArticle.summary}
-            onChange={(e) => setNewArticle({ ...newArticle, summary: e.target.value })}
-            className="md:col-span-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm"
-          />
-          <textarea
-            rows={3}
-            required
-            placeholder="Article body (use blank lines between paragraphs)"
-            value={newArticle.content}
-            onChange={(e) => setNewArticle({ ...newArticle, content: e.target.value })}
-            className="md:col-span-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm"
-          />
-          <div className="md:col-span-2 flex justify-end">
-            <button
-              type="submit"
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#123C3A] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1C7770]"
-            >
-              <Plus className="h-3.5 w-3.5" /> Publish Article
-            </button>
-          </div>
-        </form>
-
-        <div className="divide-y divide-slate-100">
-          {articles.map((art) => (
-            <div key={art.id} className="py-3 flex flex-wrap items-center justify-between gap-3 text-sm">
-              <div>
-                <p className="font-semibold text-slate-900">{art.title}</p>
-                <p className="text-xs text-slate-500">
-                  {art.category} • {art.published ? 'Published' : 'Draft'} • {art.reviewStatus}
-                </p>
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => toggleArticlePublish(art)}
-                  className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-                >
-                  {art.published ? 'Unpublish' : 'Publish'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => api.adminDeleteArticle(art.id).then(loadArticles)}
-                  className="rounded-lg p-1.5 text-rose-600 hover:bg-rose-50"
-                >
-                  <Trash2 className="h-4 w-4" />
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
     </div>
   );
 };

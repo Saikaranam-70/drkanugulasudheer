@@ -56,7 +56,7 @@ export const RefundPolicyPage: React.FC = () => {
 
             <section className="space-y-2">
               <h2 className="font-heading text-xl font-bold text-[#123C3A]">2. Patient-Initiated Cancellation</h2>
-              <p>{config.clinic.cancellationPolicy}</p>
+              <p>Cancel in My Visits or call the clinic before the appointment. At least 24 hours before the start, the refund is 100%. With less than 24 hours remaining, the refund is 50% (₹350 for clinic or ₹250 for video at current fees). A missed appointment without cancellation receives no refund.</p>
               <p>
                 Patients using the <strong>Plus Sixty</strong> mobile app can also cancel upcoming bookings directly from the <strong>My Visits</strong> tab prior to the consultation start time.
               </p>
@@ -71,7 +71,7 @@ export const RefundPolicyPage: React.FC = () => {
 
             <section className="space-y-2">
               <h2 className="font-heading text-xl font-bold text-[#123C3A]">4. Rescheduling & Video Technical Disruptions</h2>
-              <p>{config.clinic.reschedulingPolicy}</p>
+              <p>Contact the clinic at least 12 hours ahead to reschedule once free of charge, subject to availability. The clinic may reschedule for emergencies or doctor unavailability. Arrive 10 minutes early or join video 5 minutes early. After a 15-minute grace period you may need another booking.</p>
               <p>
                 If a confirmed video consultation experiences significant connectivity disruption from either end before clinical advice can be completed, the clinic will reschedule the session at no extra charge or issue a refund upon request.
               </p>

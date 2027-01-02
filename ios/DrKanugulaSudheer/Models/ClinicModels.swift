@@ -57,10 +57,10 @@ struct DoctorConfig: Codable {
 
 struct ClinicConfig: Codable {
     var clinicName: String = "Plus Sixty — Dr. Kanugula Sudheer Clinic"
-    var clinicAddress: String = "Kaveraa Nilayam, 1st Line behind TTD Kalyan Mandapam, MVP Colony, Visakhapatnam, Andhra Pradesh"
+    var clinicAddress: String = "Kaveraa Nilayam, 1st Line behind TTD Kalyan Mandapam, Sector 5, MVP Colony, Visakhapatnam, Andhra Pradesh"
     var clinicHoursNote: String = ""
-    var consultationFeeInPerson: String = ""
-    var consultationFeeVideo: String = ""
+    var consultationFeeInPerson: String = "₹700"
+    var consultationFeeVideo: String = "₹500"
     var cancellationPolicy: String = ""
     var reschedulingPolicy: String = ""
 }
@@ -83,23 +83,6 @@ struct SiteConfig: Codable {
 
 struct PublicConfigResponse: Codable {
     let config: SiteConfig
-}
-
-struct HealthArticle: Codable, Identifiable {
-    let id: Int
-    let slug: String
-    let title: String
-    let category: String
-    let summary: String
-    let content: String
-    let imageUrl: String
-    let readTime: String
-    let featured: Bool
-    let reviewStatus: String
-}
-
-struct ArticlesResponse: Codable {
-    let articles: [HealthArticle]
 }
 
 struct CalendarDayStatus: Codable, Identifiable {

@@ -15,9 +15,9 @@ export const PricingPage: React.FC = () => {
   }, []);
 
   const inPersonLabel =
-    config.clinic.consultationFeeInPerson || (payCfg ? `₹${payCfg.inPersonFeeInr}` : '₹1');
+    config.clinic.consultationFeeInPerson || (payCfg ? `₹${payCfg.inPersonFeeInr}` : '₹700');
   const videoLabel =
-    config.clinic.consultationFeeVideo || (payCfg ? `₹${payCfg.videoFeeInr}` : '₹1');
+    config.clinic.consultationFeeVideo || (payCfg ? `₹${payCfg.videoFeeInr}` : '₹500');
 
   return (
     <>
@@ -48,7 +48,7 @@ export const PricingPage: React.FC = () => {
               <div className="space-y-4">
                 <div className="inline-flex items-center gap-2 rounded-full bg-[#E8F5F1] px-3.5 py-1 text-xs font-bold text-[#123C3A]">
                   <MapPin className="h-3.5 w-3.5 text-[#1C7770]" />
-                  MVP Colony, Visakhapatnam
+                  Sector 5, MVP Colony, Visakhapatnam
                 </div>
                 <h2 className="font-heading text-2xl font-bold text-[#123C3A]">
                   In-Person Clinic Consultation

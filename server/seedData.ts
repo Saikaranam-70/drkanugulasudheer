@@ -23,19 +23,19 @@ export const DEFAULT_SITE_CONFIG = {
   },
   clinic: {
     clinicName: 'Plus Sixty — Dr. Kanugula Sudheer Clinic',
-    clinicAddress: 'Kaveraa Nilayam, 1st Line behind TTD Kalyan Mandapam, MVP Colony, Visakhapatnam, Andhra Pradesh',
+    clinicAddress: 'Kaveraa Nilayam, 1st Line behind TTD Kalyan Mandapam, Sector 5, MVP Colony, Visakhapatnam, Andhra Pradesh',
     clinicHoursNote: 'Consultation hours are managed directly through the live appointment schedule.',
-    consultationFeeInPerson: '₹1',
-    consultationFeeVideo: '₹1',
+    consultationFeeInPerson: '₹700',
+    consultationFeeVideo: '₹500',
     googleMapsEmbedUrl: '',
     cancellationPolicy:
-      'For cancellations made ahead of the appointment time (or if the clinic is unable to accommodate a confirmed slot), please contact 9440412613. Eligible pre-paid Razorpay bookings are refunded 100% to the original payment method within 5–7 working days.',
+      'Cancel in My Visits or call the clinic before the appointment. At least 24 hours before the start, the refund is 100%. With less than 24 hours remaining, the refund is 50% (₹350 for clinic or ₹250 for video at current fees). A missed appointment without cancellation receives no refund.',
     reschedulingPolicy:
-      'Appointments may be rescheduled subject to available time slots without an extra fee when notified ahead of your visit. Please contact 9440412613 to revise your slot.',
+      'Contact the clinic at least 12 hours ahead to reschedule once free of charge, subject to availability. The clinic may reschedule for emergencies or doctor unavailability. Arrive 10 minutes early or join video 5 minutes early. After a 15-minute grace period you may need another booking.',
   },
   consultations: {
     inPersonOverview:
-      'Visit the clinic in MVP Colony, Visakhapatnam for a structured face-to-face clinical evaluation, physical examination, vital signs review, and personalized medical advice.',
+      'Visit the clinic in Sector 5, MVP Colony, Visakhapatnam for a structured face-to-face clinical evaluation, physical examination, vital signs review, and personalized medical advice.',
     onlineOverview:
       'Connect from anywhere through an encrypted private video consultation room for medical guidance, report reviews, chronic condition follow-ups, and ongoing care.',
   },
@@ -384,28 +384,28 @@ export async function seedDatabase(db: DbClient): Promise<void> {
           cfg.doctor.email = DEFAULT_SITE_CONFIG.doctor.email;
           dirty = true;
         }
-        if (String(cfg.clinic?.clinicAddress || '').includes('Srikakulam') || String(cfg.clinic?.clinicAddress || '').includes('to be updated')) {
+        if (String(cfg.clinic?.clinicAddress || '').includes('Mandapam, MVP Colony') || String(cfg.clinic?.clinicAddress || '').includes('Srikakulam') || String(cfg.clinic?.clinicAddress || '').includes('to be updated')) {
           cfg.clinic.clinicName = DEFAULT_SITE_CONFIG.clinic.clinicName;
           cfg.clinic.clinicAddress = DEFAULT_SITE_CONFIG.clinic.clinicAddress;
           dirty = true;
         }
-        if (String(cfg.clinic?.cancellationPolicy || '').includes('7095835048')) {
+        if (String(cfg.clinic?.cancellationPolicy || '').match(/7095835048|Eligible pre-paid Razorpay bookings/)) {
           cfg.clinic.cancellationPolicy = DEFAULT_SITE_CONFIG.clinic.cancellationPolicy;
           dirty = true;
         }
-        if (String(cfg.clinic?.reschedulingPolicy || '').includes('7095835048')) {
+        if (String(cfg.clinic?.reschedulingPolicy || '').match(/7095835048|without an extra fee when notified/)) {
           cfg.clinic.reschedulingPolicy = DEFAULT_SITE_CONFIG.clinic.reschedulingPolicy;
           dirty = true;
         }
-        if (!cfg.clinic?.consultationFeeInPerson || (process.env.RAZORPAY_DEFAULT_FEE_INR === '1' && cfg.clinic?.consultationFeeInPerson === '₹500')) {
+        if (!cfg.clinic?.consultationFeeInPerson || ['₹1', '1', '₹500', '500'].includes(String(cfg.clinic?.consultationFeeInPerson))) {
           cfg.clinic.consultationFeeInPerson = DEFAULT_SITE_CONFIG.clinic.consultationFeeInPerson;
           dirty = true;
         }
-        if (!cfg.clinic?.consultationFeeVideo || (process.env.RAZORPAY_DEFAULT_FEE_INR === '1' && cfg.clinic?.consultationFeeVideo === '₹500')) {
+        if (!cfg.clinic?.consultationFeeVideo || ['₹1', '1'].includes(String(cfg.clinic?.consultationFeeVideo))) {
           cfg.clinic.consultationFeeVideo = DEFAULT_SITE_CONFIG.clinic.consultationFeeVideo;
           dirty = true;
         }
-        if (String(cfg.consultations?.inPersonOverview || '').includes('Srikakulam')) {
+        if (String(cfg.consultations?.inPersonOverview || '').includes('in MVP Colony') || String(cfg.consultations?.inPersonOverview || '').includes('Srikakulam')) {
           cfg.consultations.inPersonOverview = DEFAULT_SITE_CONFIG.consultations.inPersonOverview;
           dirty = true;
         }
@@ -475,33 +475,6 @@ export async function seedDatabase(db: DbClient): Promise<void> {
           article.featured,
           article.published,
           article.reviewStatus,
-          now,
-          now,
-        ]
-      );
-    }
-  }
-
-  // 5. Designated Google Play Reviewer Demo Patient (configured strictly via env vars)
-  const reviewerEmail = (process.env.REVIEWER_DEMO_EMAIL || '').trim().toLowerCase();
-  const reviewerOtp = (process.env.REVIEWER_DEMO_OTP || '').trim();
-  if (reviewerEmail && /^\d{6}$/.test(reviewerOtp)) {
-    const existingReviewer = await db.get<{ id: number }>(
-      'SELECT id FROM patients WHERE email = ?',
-      [reviewerEmail]
-    );
-    if (!existingReviewer) {
-      await db.run(
-        `INSERT INTO patients (email, full_name, phone, age, gender, blood_group, city, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [
-          reviewerEmail,
-          'Play Store Reviewer',
-          '9440412613',
-          64,
-          'Male',
-          'O+',
-          'Visakhapatnam',
           now,
           now,
         ]

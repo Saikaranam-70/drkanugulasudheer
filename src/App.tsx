@@ -9,7 +9,6 @@ import { BookAppointmentPage } from './pages/BookAppointmentPage';
 import { ConsultationsPage } from './pages/ConsultationsPage';
 import { ContactPage } from './pages/ContactPage';
 import { DeleteAccountPage } from './pages/DeleteAccountPage';
-import { HealthResourcesPage } from './pages/HealthResourcesPage';
 import { HomePage } from './pages/HomePage';
 import { PricingPage } from './pages/PricingPage';
 import { PrivacyPolicyPage } from './pages/PrivacyPolicyPage';
@@ -42,8 +41,6 @@ export const App: React.FC = () => {
             <Route path="/book-appointment" element={<BookAppointmentPage />} />
             <Route path="/video-consultation" element={<VideoConsultationPage />} />
             <Route path="/video-room/:roomCode" element={<VideoConsultationPage />} />
-            <Route path="/health-resources" element={<HealthResourcesPage />} />
-            <Route path="/health-resources/:slug" element={<HealthResourcesPage />} />
             <Route path="/contact" element={<ContactPage />} />
             <Route path="/pricing" element={<PricingPage />} />
             <Route path="/appointment-confirmation" element={<AppointmentConfirmationPage />} />

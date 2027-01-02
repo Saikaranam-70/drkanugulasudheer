@@ -10,7 +10,6 @@ import com.drsudheer.clinic.data.ClinicRepository
 import com.drsudheer.clinic.data.CompleteProfilePayload
 import com.drsudheer.clinic.data.CreateAppointmentPayload
 import com.drsudheer.clinic.data.CreatePaymentOrderPayload
-import com.drsudheer.clinic.data.HealthArticle
 import com.drsudheer.clinic.data.NotificationPrefs
 import com.drsudheer.clinic.data.PatientNotification
 import com.drsudheer.clinic.data.PatientProfile
@@ -61,7 +60,6 @@ data class AppUiState(
     val onboardingToken: String? = null,
     val patient: PatientProfile? = null,
     val siteConfig: SiteConfig = SiteConfig(),
-    val articles: List<HealthArticle> = emptyList(),
     val appointments: List<AppointmentRecord> = emptyList(),
     // Notifications state
     val notifications: List<PatientNotification> = emptyList(),
@@ -162,9 +160,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
             runCatching { repository.fetchPaymentConfig() }
                 .onSuccess { payCfg -> _uiState.update { it.copy(paymentConfig = payCfg) } }
-
-            runCatching { repository.fetchArticles() }
-                .onSuccess { list -> _uiState.update { it.copy(articles = list) } }
 
             val token = repository.getSavedToken()
             if (token.isNullOrBlank()) {
@@ -353,7 +348,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 notificationPrefs = it.notificationPrefs,
                 hasOsNotificationPermission = it.hasOsNotificationPermission,
                 siteConfig = it.siteConfig,
-                articles = it.articles,
             )
         }
     }
@@ -371,7 +365,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             notificationPrefs = it.notificationPrefs,
                             hasOsNotificationPermission = it.hasOsNotificationPermission,
                             siteConfig = it.siteConfig,
-                            articles = it.articles,
                         )
                     }
                 }
@@ -616,7 +609,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 liveCfg.inPersonFeeInr
             }
 
-            if (!liveCfg.enabled || feeInr <= 0 || activity == null) {
+            if (state.patient?.id == -1 || !liveCfg.enabled || feeInr <= 0 || activity == null) {
                 submitBookingDirect(patientName, patientPhone, patientAge, patientGender, reason, visitType)
                 return@launch
             }

@@ -59,7 +59,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil3.compose.AsyncImage
+import coil3.compose.SubcomposeAsyncImage
+import androidx.compose.material.icons.rounded.DeviceThermostat
+import androidx.compose.material.icons.rounded.Bloodtype
+import androidx.compose.material.icons.rounded.MonitorHeart
+import androidx.compose.material.icons.rounded.Biotech
+import androidx.compose.material.icons.rounded.Restaurant
+import androidx.compose.material.icons.rounded.Air
+import androidx.compose.material.icons.rounded.DirectionsWalk
+import androidx.compose.material.icons.rounded.HealthAndSafety
 import com.drsudheer.clinic.R
 import com.drsudheer.clinic.data.AppointmentRecord
 import com.drsudheer.clinic.data.ClinicRepository
@@ -240,7 +248,7 @@ fun HomeScreen(
                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
                                 Icon(Icons.Rounded.LocationOn, contentDescription = null, tint = c.textMuted, modifier = Modifier.size(13.dp))
-                                Text("MVP Colony • Visakhapatnam", fontSize = 12.sp, color = c.textMuted)
+                                Text("Sector 5, MVP Colony • Visakhapatnam", fontSize = 12.sp, color = c.textMuted)
                             }
                             Text(
                                 text = "Assists senior citizens with chronic metabolic conditions",
@@ -490,7 +498,23 @@ private fun ServiceCompactTile(
             modifier = Modifier.padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            AsyncImage(
+            val fallback: @Composable () -> Unit = {
+                val icon = when (service.slug) {
+                    "fever-and-infections" -> Icons.Rounded.DeviceThermostat
+                    "diabetes-management" -> Icons.Rounded.Bloodtype
+                    "hypertension" -> Icons.Rounded.MonitorHeart
+                    "thyroid-related-conditions" -> Icons.Rounded.Biotech
+                    "digestive-health" -> Icons.Rounded.Restaurant
+                    "respiratory-illnesses" -> Icons.Rounded.Air
+                    "lifestyle-related-conditions" -> Icons.Rounded.DirectionsWalk
+                    "preventive-health-checkups" -> Icons.Rounded.HealthAndSafety
+                    else -> Icons.Rounded.MedicalServices
+                }
+                Icon(icon, contentDescription = null, tint = c.secondary, modifier = Modifier.padding(10.dp))
+            }
+            SubcomposeAsyncImage(
+                loading = { fallback() },
+                error = { fallback() },
                 model = imageUrl,
                 contentDescription = service.title,
                 contentScale = ContentScale.Crop,

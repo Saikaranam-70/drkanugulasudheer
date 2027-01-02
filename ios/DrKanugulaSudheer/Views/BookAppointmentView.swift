@@ -4,6 +4,8 @@ struct BookAppointmentView: View {
     @ObservedObject var viewModel: AppViewModel
     var onViewVisits: () -> Void
 
+    @State private var acceptedTerms = false
+    @State private var videoConsent = false
     @State private var currentStep = 1
     @State private var patientName = ""
     @State private var patientPhone = ""
@@ -104,8 +106,8 @@ struct BookAppointmentView: View {
             }
 
             if currentStep == 1 {
-                modeButton(title: "Visakhapatnam Clinic Visit", subtitle: "Visit Kaveraa Nilayam, MVP Colony, Visakhapatnam for physical exam", icon: "mappin.and.ellipse", mode: "in_person")
-                modeButton(title: "Online Video Consultation", subtitle: "Consult remotely inside a private encrypted room", icon: "video.fill", mode: "online_video")
+                modeButton(title: "Visakhapatnam Clinic Visit", subtitle: "Visit Kaveraa Nilayam, Sector 5, MVP Colony, Visakhapatnam for a physical exam. Fee: \(viewModel.siteConfig.clinic.consultationFeeInPerson)", icon: "mappin.and.ellipse", mode: "in_person")
+                modeButton(title: "Online Video Consultation", subtitle: "Consult remotely inside a private encrypted room. Fee: \(viewModel.siteConfig.clinic.consultationFeeVideo)", icon: "video.fill", mode: "online_video")
                 Button {
                     Task { await viewModel.loadCalendar(mode: viewModel.bookingMode) }
                     currentStep = 2
@@ -233,6 +235,10 @@ struct BookAppointmentView: View {
                 .padding(18)
                 .clinicCard(cornerRadius: 22)
 
+                Toggle("I agree to the Terms & Conditions, Privacy Policy and Refund and Cancellation Policy.", isOn: $acceptedTerms)
+                if viewModel.bookingMode == "online_video" {
+                    Toggle("I consent to video consultation and understand an in-person visit may be necessary.", isOn: $videoConsent)
+                }
                 Button {
                     Task {
                         await viewModel.submitBooking(
@@ -253,7 +259,7 @@ struct BookAppointmentView: View {
                     .background(ClinicTheme.primary, in: Capsule())
                     .foregroundStyle(.white)
                 }
-                .disabled(viewModel.bookingLoading)
+                .disabled(viewModel.bookingLoading || !acceptedTerms || (viewModel.bookingMode == "online_video" && !videoConsent))
             }
         }
     }

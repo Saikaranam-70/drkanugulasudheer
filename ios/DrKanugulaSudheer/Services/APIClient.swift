@@ -5,8 +5,8 @@ enum APIConfig {
     static let apiBaseURL = "http://localhost:4000"
     static let webBaseURL = "http://localhost:5173"
     #else
-    static let apiBaseURL = "https://dr-kanugula-sudheer-platform.onrender.com"
-    static let webBaseURL = "https://dr-kanugula-sudheer-platform.onrender.com"
+    static let apiBaseURL = "https://api.plussixty.in"
+    static let webBaseURL = "https://plussixty.in"
     #endif
 }
 
@@ -28,7 +28,7 @@ final class APIClient {
 
     func resolveImageURL(_ path: String) -> URL? {
         if path.hasPrefix("http") { return URL(string: path) }
-        return URL(string: "\(APIConfig.apiBaseURL)\(path)")
+        return URL(string: APIConfig.webBaseURL)?.appendingPathComponent(path)
     }
 
     func videoWsURL(roomCode: String, token: String) -> URL? {
@@ -152,10 +152,6 @@ final class APIClient {
         return res.config
     }
 
-    func fetchArticles() async throws -> [HealthArticle] {
-        let res: ArticlesResponse = try await request(path: "/api/public/articles", bearerToken: nil)
-        return res.articles
-    }
 
     func fetchCalendarMonth(month: String, mode: String) async throws -> [CalendarDayStatus] {
         let res: CalendarMonthResponse = try await request(

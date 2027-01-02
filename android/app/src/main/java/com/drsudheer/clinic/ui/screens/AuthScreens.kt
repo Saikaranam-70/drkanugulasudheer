@@ -166,7 +166,7 @@ fun WelcomeScreen(onContinue: () -> Unit) {
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             Icon(Icons.Rounded.LocationOn, contentDescription = null, tint = c.textMuted, modifier = Modifier.size(13.dp))
-                            Text("MVP Colony, Visakhapatnam", fontSize = 12.sp, color = c.textMuted)
+                            Text("Sector 5, MVP Colony, Visakhapatnam", fontSize = 12.sp, color = c.textMuted)
                         }
                     }
                 }
@@ -277,6 +277,7 @@ fun EmailInputScreen(
     onSendOtp: (String) -> Unit,
 ) {
     val c = ClinicTheme.colors
+    var agreed by remember { mutableStateOf(false) }
     var email by remember { mutableStateOf("") }
 
     Column(
@@ -285,6 +286,7 @@ fun EmailInputScreen(
             .background(c.canvas)
             .statusBarsPadding()
             .navigationBarsPadding()
+            .verticalScroll(rememberScrollState())
             .padding(horizontal = 24.dp, vertical = 16.dp),
     ) {
         IconButton(onClick = onBack) {
@@ -341,7 +343,8 @@ fun EmailInputScreen(
 
         Spacer(Modifier.height(24.dp))
 
-        val enabled = !loading && email.contains("@")
+        TermsConsent { agreed = it }
+        val enabled = agreed && !loading && email.contains("@")
         PrimaryClinicButton(
             onClick = { onSendOtp(email) },
             enabled = enabled,

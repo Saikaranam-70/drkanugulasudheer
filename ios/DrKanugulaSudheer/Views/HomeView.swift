@@ -59,7 +59,7 @@ struct HomeView: View {
                             Text(viewModel.siteConfig.doctor.qualifications)
                                 .font(.caption.weight(.semibold))
                                 .foregroundStyle(ClinicTheme.secondary)
-                            Label("MVP Colony • Visakhapatnam", systemImage: "mappin.and.ellipse")
+                            Label("Sector 5, MVP Colony • Visakhapatnam", systemImage: "mappin.and.ellipse")
                                 .font(.caption2)
                                 .foregroundStyle(ClinicTheme.textMuted)
                         }
@@ -162,7 +162,7 @@ struct HomeView: View {
                                             AsyncImage(url: APIClient.shared.resolveImageURL(service.imageUrl)) { img in
                                                 img.resizable().scaledToFill()
                                             } placeholder: {
-                                                ClinicTheme.mintSoft
+                                                ClinicTheme.mintSoft.overlay(Image(systemName: "cross.case.fill").foregroundStyle(ClinicTheme.primary))
                                             }
                                             .frame(width: 220, height: 120)
                                             .clipped()
@@ -203,7 +203,7 @@ struct HomeView: View {
                         PrincipleBox(icon: "heart.fill", title: "Patient First", subtitle: "Thoughtful, unrushed listening")
                         PrincipleBox(icon: "checkmark.shield.fill", title: "Verified Care", subtitle: "Evidence-aligned medicine")
                         PrincipleBox(icon: "clock.fill", title: "Live Slots", subtitle: "Real-time booking schedule")
-                        PrincipleBox(icon: "mappin.and.ellipse", title: "Visakhapatnam", subtitle: "MVP Colony & video care")
+                        PrincipleBox(icon: "mappin.and.ellipse", title: "Visakhapatnam", subtitle: "Sector 5, MVP Colony & video care")
                     }
                 }
             }

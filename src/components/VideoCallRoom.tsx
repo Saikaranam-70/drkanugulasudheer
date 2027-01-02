@@ -1,3 +1,4 @@
+import { API_BASE } from '../services/api';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
@@ -216,7 +217,7 @@ export const VideoCallRoom: React.FC<VideoCallRoomProps> = ({
           })
           .catch(() => { });
 
-        const apiBase = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '');
+        const apiBase = API_BASE;
         let wsBase: string;
         if (apiBase) {
           const parsed = new URL(apiBase);

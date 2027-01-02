@@ -20,7 +20,6 @@ final class AppViewModel: ObservableObject {
 
     @Published var patient: PatientProfile?
     @Published var siteConfig = SiteConfig()
-    @Published var articles: [HealthArticle] = []
     @Published var appointments: [AppointmentRecord] = []
 
     // Booking State
@@ -39,9 +38,6 @@ final class AppViewModel: ObservableObject {
     func bootstrap() async {
         if let cfg = try? await APIClient.shared.fetchPublicConfig() {
             siteConfig = cfg
-        }
-        if let arts = try? await APIClient.shared.fetchArticles() {
-            articles = arts
         }
 
         if APIClient.shared.savedToken != nil {

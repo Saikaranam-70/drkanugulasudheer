@@ -10,7 +10,6 @@ const NAV_ITEMS = [
   { to: '/about', label: 'About' },
   { to: '/specialities', label: 'Specialities' },
   { to: '/consultations', label: 'Consultations' },
-  { to: '/health-resources', label: 'Health Resources' },
   { to: '/contact', label: 'Contact' },
 ];
 

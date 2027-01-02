@@ -219,10 +219,14 @@ export const BookAppointmentPage: React.FC = () => {
     ? consultationType === 'online_video'
       ? payConfig.videoFeeInr
       : payConfig.inPersonFeeInr
-    : 1;
+    : consultationType === 'online_video' ? 500 : 700;
+  const [agreed, setAgreed] = useState(false);
+  const [videoConsent, setVideoConsent] = useState(false);
+  const consentReady = agreed && (consultationType !== 'online_video' || videoConsent);
   const requiresOnlinePayment = Boolean(payConfig?.enabled && activeFeeInr > 0);
 
   const handleConfirmBooking = async () => {
+    if (!consentReady) return;
     setSubmitting(true);
     setError(null);
     try {
@@ -336,7 +340,7 @@ export const BookAppointmentPage: React.FC = () => {
     <>
       <SEOHead
         title={`Book Appointment | ${config.doctor.name}`}
-        description={`Schedule an in-person clinic visit in MVP Colony, Visakhapatnam or an online video consultation with ${config.doctor.name}.`}
+        description={`Schedule an in-person clinic visit in Sector 5, MVP Colony, Visakhapatnam or an online video consultation with ${config.doctor.name}.`}
       />
 
       <section className="bg-[#F8FAF9] py-10 sm:py-16 min-h-[82vh]">
@@ -429,7 +433,7 @@ export const BookAppointmentPage: React.FC = () => {
                       </h3>
                     </div>
                     <p className="text-sm text-[#71817E] leading-relaxed">
-                      Visit the clinic at Kaveraa Nilayam, MVP Colony, Visakhapatnam for a face-to-face physical examination and medical consultation.
+                      Visit the clinic at Kaveraa Nilayam, Sector 5, MVP Colony, Visakhapatnam for a face-to-face physical examination and medical consultation.
                     </p>
                   </div>
                   <div className="flex items-center justify-between pt-2 border-t border-[#123C3A]/10 text-sm font-semibold text-[#123C3A]">
@@ -839,7 +843,7 @@ export const BookAppointmentPage: React.FC = () => {
                     <ShieldCheck className="h-5 w-5 text-[#1C7770] shrink-0" />
                     <p>
                       {requiresOnlinePayment
-                        ? `Secure online pre-payment of ₹${activeFeeInr} via Razorpay (UPI, Cards, NetBanking). Eligible cancellations are refunded 100% within 5–7 working days.`
+                        ? `Secure online pre-payment of ₹${activeFeeInr} via Razorpay (UPI, Cards, NetBanking). Cancel at least 24 hours ahead for a full refund or later before the start for 50%.`
                         : 'Your booking request is verified against real-time slot availability. Once submitted, the clinic confirms your slot and activates online video access when applicable.'}
                     </p>
                   </div>
@@ -848,6 +852,14 @@ export const BookAppointmentPage: React.FC = () => {
                   </span>
                 </div>
 
+                <label className="block">
+                  <input type="checkbox" checked={agreed} onChange={e => setAgreed(e.target.checked)} /> I agree to the <a className="underline" href="/terms" target="_blank" rel="noopener">Terms and Conditions</a>, <a className="underline" href="/privacy-policy" target="_blank" rel="noopener">Privacy Policy</a> and <a className="underline" href="/refund-policy" target="_blank" rel="noopener">Refund and Cancellation Policy</a>.
+                </label>
+                {consultationType === 'online_video' && (
+                  <label className="block">
+                    <input type="checkbox" checked={videoConsent} onChange={e => setVideoConsent(e.target.checked)} /> I consent to a video consultation and understand that an in-person examination may be needed.
+                  </label>
+                )}
                 <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-2">
                   <button
                     type="button"
@@ -858,7 +870,7 @@ export const BookAppointmentPage: React.FC = () => {
                   </button>
                   <button
                     type="button"
-                    disabled={submitting}
+                    disabled={submitting || !consentReady}
                     onClick={handleConfirmBooking}
                     className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-full bg-[#123C3A] px-8 py-4 text-sm font-bold text-white hover:bg-[#1C7770] disabled:opacity-60 transition-colors"
                   >

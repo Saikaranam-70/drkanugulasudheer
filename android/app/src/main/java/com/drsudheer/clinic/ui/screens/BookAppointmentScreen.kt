@@ -164,7 +164,7 @@ fun BookAppointmentScreen(
                             )
                         }
                     }
-                    Text("Appointment Booked", style = MaterialTheme.typography.headlineMedium, color = c.textPrimary)
+                    Text(if (patient?.id == -1) "Demo booking · No charge" else "Appointment Booked", style = MaterialTheme.typography.headlineMedium, color = c.textPrimary)
                     Text(
                         text = booked.bookingRef,
                         color = c.secondary,
@@ -251,7 +251,7 @@ fun BookAppointmentScreen(
 
                 StepperModeCard(
                     title = "Visakhapatnam Clinic Visit",
-                    description = "Visit Kaveraa Nilayam, 1st Line behind TTD Kalyan Mandapam, MVP Colony, Visakhapatnam. Fee: ₹${uiState.paymentConfig.inPersonFeeInr}",
+                    description = "Visit Kaveraa Nilayam, 1st Line behind TTD Kalyan Mandapam, Sector 5, MVP Colony, Visakhapatnam. Fee: ₹${uiState.paymentConfig.inPersonFeeInr}",
                     icon = Icons.Rounded.LocationOn,
                     selected = uiState.bookingMode == "in_person",
                     onClick = { viewModel.loadCalendar("in_person", uiState.bookingMonth) },
@@ -563,7 +563,12 @@ fun BookAppointmentScreen(
             } else {
                 uiState.paymentConfig.inPersonFeeInr
             }
-            val payNow = uiState.paymentConfig.enabled && feeInr > 0
+            var agreed by remember(uiState.bookingMode) { mutableStateOf(false) }
+            androidx.compose.runtime.key(uiState.bookingMode) {
+                TermsConsent(video = uiState.bookingMode == "online_video") { agreed = it }
+            }
+            val demo = uiState.patient?.id == -1
+            val payNow = !demo && uiState.paymentConfig.enabled && feeInr > 0
 
             PrimaryClinicButton(
                 onClick = {
@@ -577,7 +582,7 @@ fun BookAppointmentScreen(
                         visitType = visitType,
                     )
                 },
-                enabled = !uiState.bookingLoading,
+                enabled = agreed && !uiState.bookingLoading,
                 modifier = Modifier.fillMaxWidth(),
                 height = 54.dp,
             ) {
@@ -585,7 +590,7 @@ fun BookAppointmentScreen(
                     CircularProgressIndicator(color = SurfaceWhite, modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
                 } else {
                     Text(
-                        text = if (payNow) "Pay ₹$feeInr & Confirm" else "Confirm Appointment",
+                        text = if (demo) "Simulate booking (no charge)" else if (payNow) "Pay ₹$feeInr & Confirm" else "Confirm Appointment",
                         color = SurfaceWhite,
                         fontWeight = FontWeight.Bold,
                         fontSize = 15.sp,

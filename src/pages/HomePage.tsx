@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
@@ -26,8 +26,6 @@ import {
   PRIMARY_ANDROID_DOWNLOAD_URL,
 } from '../config/appDownload';
 import { useSiteConfig } from '../context/SiteConfigContext';
-import { api } from '../services/api';
-import { HealthArticle } from '../types';
 
 const WHY_CHOOSE_CARDS = [
   {
@@ -85,15 +83,8 @@ const HOW_IT_WORKS = [
 
 export const HomePage: React.FC = () => {
   const { config } = useSiteConfig();
-  const [articles, setArticles] = useState<HealthArticle[]>([]);
   const [activeServiceIdx, setActiveServiceIdx] = useState(0);
 
-  useEffect(() => {
-    api
-      .getArticles()
-      .then((res) => setArticles(res.articles.slice(0, 3)))
-      .catch(() => { });
-  }, []);
 
   const services = config.services.slice(0, 8);
   const activeService = services[activeServiceIdx] || services[0];
@@ -102,7 +93,7 @@ export const HomePage: React.FC = () => {
     <>
       <SEOHead
         title={`Plus Sixty — ${config.doctor.name} | ${config.doctor.qualifications} — Visakhapatnam`}
-        description={`Consult ${config.doctor.name}, ${config.doctor.qualifications} at Kaveraa Nilayam, MVP Colony, Visakhapatnam. Senior citizens deserve personal attention. Book clinic visits or video consultations.`}
+        description={`Consult ${config.doctor.name}, ${config.doctor.qualifications} at Kaveraa Nilayam, Sector 5, MVP Colony, Visakhapatnam. Senior citizens deserve personal attention. Book clinic visits or video consultations.`}
       />
 
       {/* B. HERO SECTION */}
@@ -510,70 +501,6 @@ export const HomePage: React.FC = () => {
                                             </div>
                                           </section>
 
-                                          {/* H. HEALTH AWARENESS */}
-                                          {articles.length > 0 && (
-                                            <section className="bg-[#F8FAF9] py-16 sm:py-24 border-t border-[#123C3A]/8">
-                                              <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-                                                <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-12">
-                                                  <div className="space-y-2">
-                                                    <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#1C7770]">
-                                                      Patient Education
-                                                    </p>
-                                                      <h2 className="font-heading text-3xl sm:text-4xl font-extrabold text-[#123C3A]">
-                                                        Health Awareness & Guides
-                                                      </h2>
-                                                  </div>
-                                                  <Link
-                                                    to="/health-resources"
-                                                    className="inline-flex items-center gap-2 text-sm font-semibold text-[#1C7770] hover:text-[#123C3A]"
-                                                  >
-                                                    <span>Browse All Resources</span>
-                                                    <ArrowRight className="h-4 w-4" />
-                                                  </Link>
-                                                </div>
-
-                                                <div className="grid grid-cols-1 gap-8 md:grid-cols-3">
-                                                  {articles.map((article) => (
-                                                    <Link
-                                                      key={article.slug}
-                                                      to={`/health-resources/${article.slug}`}
-                                                      className="group rounded-3xl overflow-hidden bg-white shadow-soft hairline-border flex flex-col"
-                                                    >
-                                                      <div className="aspect-[16/10] overflow-hidden bg-[#EDF4F2]">
-                                                        <img
-                                                          src={article.imageUrl}
-                                                          alt={article.title}
-                                                          className="h-full w-full object-cover group-hover:scale-[1.03] transition-transform duration-500"
-                                                          loading="lazy"
-                                                        />
-                                                      </div>
-                                                      <div className="p-6 flex-1 flex flex-col justify-between space-y-4">
-                                                        <div className="space-y-2.5">
-                                                          <div className="flex items-center justify-between text-xs">
-                                                            <span className="font-semibold text-[#1C7770]">{article.category}</span>
-                                                            <span className="text-[#71817E] inline-flex items-center gap-1">
-                                                              <Clock className="h-3 w-3" />
-                                                              {article.readTime}
-                                                            </span>
-                                                          </div>
-                                                          <h3 className="font-heading text-lg font-bold text-[#123C3A] group-hover:text-[#1C7770] transition-colors">
-                                                            {article.title}
-                                                          </h3>
-                                                          <p className="text-sm text-[#71817E] line-clamp-2 leading-relaxed">
-                                                            {article.summary}
-                                                          </p>
-                                                        </div>
-                                                        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#123C3A]">
-                                                          Read Article <ArrowRight className="h-3.5 w-3.5 text-[#1C7770]" />
-                                                        </span>
-                                                      </div>
-                                                    </Link>
-                                                  ))}
-                                                </div>
-                                              </div>
-                                            </section>
-                                          )}
-
                                           {/* ANDROID APP DOWNLOAD SECTION */}
                                           <section className="mx-auto max-w-7xl px-4 pt-14 sm:px-6 lg:px-8">
                                             <div className="rounded-[28px] bg-[#F2F8F6] border border-[#123C3A]/12 p-7 sm:p-10 flex flex-col lg:flex-row lg:items-center justify-between gap-8">
@@ -642,7 +569,7 @@ export const HomePage: React.FC = () => {
                                                   Taking care of your health starts with the right consultation.
                                                 </h2>
                                                 <p className="text-sm sm:text-base text-white/80">
-                                                  Schedule an in-person clinic appointment in MVP Colony, Visakhapatnam or book a private online video consultation with Dr. Kanugula Sudheer.
+                                                  Schedule an in-person clinic appointment in Sector 5, MVP Colony, Visakhapatnam or book a private online video consultation with Dr. Kanugula Sudheer.
                                                 </p>
                                                 <div className="pt-2">
                                                   <Link

@@ -22,8 +22,8 @@ android {
         applicationId = "com.drsudheer.clinic"
         minSdk = 26
         targetSdk = 36
-        versionCode = 2
-        versionName = "1.0.0"
+        versionCode = 6
+        versionName = "1.0.4"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")
@@ -56,8 +56,8 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            // Production Render backend + plussixty.in live web domain
-            buildConfigField("String", "API_BASE_URL", "\"https://dr-kanugula-sudheer-platform.onrender.com\"")
+            // Production backend + plussixty.in live web domain
+            buildConfigField("String", "API_BASE_URL", "\"https://api.plussixty.in\"")
             buildConfigField("String", "WEB_BASE_URL", "\"https://plussixty.in\"")
             buildConfigField("boolean", "ENABLE_LOGGING", "false")
         }

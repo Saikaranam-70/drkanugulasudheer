@@ -219,7 +219,7 @@ export const SpecialitiesPage: React.FC = () => {
                       to={`/specialities/${service.slug}`}
                       className="text-sm font-semibold text-[#1C7770] hover:text-[#123C3A]"
                     >
-                      Read Detail Guide →
+                      View Details →
                     </Link>
                   </div>
                 </div>

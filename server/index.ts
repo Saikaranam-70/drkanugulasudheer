@@ -28,6 +28,7 @@ import {
 import { createDatabase, DbClient, initSchema } from './db.js';
 import { sendAdminPasswordResetEmail, sendPatientOtpEmail } from './mailer.js';
 import { seedDatabase } from './seedData.js';
+import { installReviewAccess } from './review.js';
 import { attachVideoSignaling } from './signaling.js';
 
 const PORT = Number(process.env.PORT || 4000);
@@ -83,7 +84,7 @@ async function resolvePaymentConfig(db: DbClient) {
     // Use fallback defaults
   }
 
-  const inPersonFeeInr = parseFeeInr(inPersonRaw, safeFallback);
+  const inPersonFeeInr = parseFeeInr(inPersonRaw, 700);
   const videoFeeInr = parseFeeInr(videoRaw, safeFallback);
   const enabled = Boolean(keyId && keySecret);
   const mode = !enabled ? 'disabled' : keyId.startsWith('rzp_live_') ? 'live' : 'test';
@@ -160,7 +161,7 @@ async function verifyRazorpayPaymentViaApi(params: {
   }
 }
 
-async function triggerRazorpayRefund(paymentId: string): Promise<'refunded' | 'refund_pending'> {
+async function triggerRazorpayRefund(paymentId: string, amount?: number): Promise<'refunded' | 'refund_pending'> {
   const { keyId, keySecret } = getRazorpayCredentials();
   if (!keyId || !keySecret || !paymentId) return 'refund_pending';
   try {
@@ -171,7 +172,7 @@ async function triggerRazorpayRefund(paymentId: string): Promise<'refunded' | 'r
         Authorization: `Basic ${auth}`,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ speed: 'normal' }),
+      body: JSON.stringify({ speed: 'normal', amount }),
     });
     return res.ok ? 'refunded' : 'refund_pending';
   } catch {
@@ -235,6 +236,7 @@ async function main() {
   );
   app.use(express.json({ limit: '2mb' }));
   app.use(cookieParser());
+  installReviewAccess(app, db);
 
   // Health check
   app.get('/api/health', (_req, res) => {
@@ -433,8 +435,8 @@ async function main() {
 
     await db.run(
       `INSERT INTO appointments
-       (booking_ref, consultation_type, appointment_date, time_slot, patient_name, patient_phone, patient_email, patient_age, patient_gender, reason, visit_type, status, notes, video_room_code, video_patient_token, video_room_status, payment_status, payment_amount_inr, razorpay_order_id, razorpay_payment_id, razorpay_signature, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       (booking_ref, consultation_type, appointment_date, time_slot, patient_name, patient_phone, patient_email, patient_age, patient_gender, reason, visit_type, status, notes, video_room_code, video_patient_token, video_room_status, payment_status, payment_amount_inr, razorpay_order_id, razorpay_payment_id, razorpay_signature, created_at, updated_at, refund_policy_version)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 2)`,
       [
         bookingRef,
         params.consultationType,
@@ -1047,12 +1049,7 @@ async function main() {
       }
 
       const email = parsed.data.email.toLowerCase();
-      const reviewerEmail = (process.env.REVIEWER_DEMO_EMAIL || '').trim().toLowerCase();
-      const reviewerOtp = (process.env.REVIEWER_DEMO_OTP || '').trim();
-      const isReviewerDemo =
-        Boolean(reviewerEmail && reviewerOtp && /^\d{6}$/.test(reviewerOtp) && email === reviewerEmail);
-
-      const otp = isReviewerDemo ? reviewerOtp : String(crypto.randomInt(100000, 1000000));
+      const otp = String(crypto.randomInt(100000, 1000000));
       const otpHash = await bcrypt.hash(otp, 10);
       const now = new Date().toISOString();
       const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
@@ -1062,16 +1059,6 @@ async function main() {
         'INSERT INTO email_otps (email, otp_hash, expires_at, attempts, used, created_at) VALUES (?, ?, ?, 0, 0, ?)',
         [email, otpHash, expiresAt, now]
       );
-
-      if (isReviewerDemo) {
-        res.json({
-          ok: true,
-          email,
-          deliveredVia: 'reviewer_test',
-          message: 'Verification code ready. Enter the Play Console test OTP to continue.',
-        });
-        return;
-      }
 
       const delivery = await sendPatientOtpEmail(email, otp);
 
@@ -1457,15 +1444,34 @@ async function main() {
         return;
       }
 
-      let nextPaymentStatus = String(appt.payment_status || 'unpaid');
-      if (nextPaymentStatus === 'paid' && String(appt.razorpay_payment_id || '').length > 0) {
-        nextPaymentStatus = await triggerRazorpayRefund(String(appt.razorpay_payment_id));
+      const startTime = Date.parse(String(appt.appointment_date) + 'T' + appt.time_slot + ':00+05:30');
+      const remaining = startTime - Date.now();
+      if (!Number.isFinite(remaining) || remaining <= 0) {
+        res.status(400).json({ error: 'Please contact the clinic for appointments that have already started.' });
+        return;
       }
 
-      await db.run(
-        'UPDATE appointments SET status = ?, video_room_status = ?, payment_status = ?, updated_at = ? WHERE id = ?',
-        ['cancelled', appt.consultation_type === 'online_video' ? 'revoked' : 'not_applicable', nextPaymentStatus, new Date().toISOString(), appt.id]
+      // Preserve the full advance refund for bookings created under the earlier terms.
+      const late = Number(appt.refund_policy_version) >= 2 && remaining < 24 * 60 * 60 * 1000;
+      const paid = appt.payment_status === 'paid';
+      const refundPaise = paid ? Math.round(Number(appt.payment_amount_inr) * (late ? 50 : 100)) : 0;
+      let nextPaymentStatus = paid ? 'refund_pending' : String(appt.payment_status || 'unpaid');
+      const roomStatus = appt.consultation_type === 'online_video' ? 'revoked' : 'not_applicable';
+      // Claim the cancellation before contacting Razorpay so simultaneous requests cannot refund twice.
+      const claimed = await db.run(
+        'UPDATE appointments SET status = ?, video_room_status = ?, payment_status = ?, refund_amount_paise = ?, updated_at = ? WHERE id = ? AND status = ? AND payment_status = ?',
+        ['cancelled', roomStatus, nextPaymentStatus, refundPaise, new Date().toISOString(), appt.id, appt.status, appt.payment_status]
       );
+      if (!claimed.changes) {
+        res.status(409).json({ error: 'Booking changed. Refresh My Visits.' });
+        return;
+      }
+      if (paid && refundPaise > 0 && appt.razorpay_payment_id) {
+        nextPaymentStatus = await triggerRazorpayRefund(String(appt.razorpay_payment_id), refundPaise);
+        await db.run('UPDATE appointments SET payment_status = ? WHERE id = ? AND payment_status = ?', [
+          nextPaymentStatus, appt.id, 'refund_pending',
+        ]);
+      }
 
       await createPatientNotification(db, {
         patientEmail: String(appt.patient_email || patient.email),
@@ -1475,7 +1481,7 @@ async function main() {
         title: 'Appointment Cancelled',
         body:
           nextPaymentStatus === 'refunded' || nextPaymentStatus === 'refund_pending'
-            ? `Your booking ${ref} was cancelled. Your Razorpay refund (₹${Number(appt.payment_amount_inr || 0)}) will reflect in 5–7 working days.`
+            ? `Your booking ${ref} was cancelled. Your refund is ₹${refundPaise / 100}. Allow 5–7 working days after approval.`
             : `Your booking ${ref} for ${appt.appointment_date} at ${appt.time_slot} has been cancelled.`,
         actionTab: 'visits',
       });

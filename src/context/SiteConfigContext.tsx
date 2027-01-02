@@ -24,19 +24,19 @@ const FALLBACK_CONFIG: SiteConfig = {
   },
   clinic: {
     clinicName: 'Plus Sixty — Dr. Kanugula Sudheer Clinic',
-    clinicAddress: 'Kaveraa Nilayam, 1st Line behind TTD Kalyan Mandapam, MVP Colony, Visakhapatnam, Andhra Pradesh',
+    clinicAddress: 'Kaveraa Nilayam, 1st Line behind TTD Kalyan Mandapam, Sector 5, MVP Colony, Visakhapatnam, Andhra Pradesh',
     clinicHoursNote: 'Consultation hours are managed directly through the live appointment schedule.',
-    consultationFeeInPerson: '',
-    consultationFeeVideo: '',
+    consultationFeeInPerson: '₹700',
+    consultationFeeVideo: '₹500',
     googleMapsEmbedUrl: '',
     cancellationPolicy:
-      'Please notify the clinic at 9440412613 ahead of your scheduled appointment time if you need to cancel.',
+      'Cancel in My Visits or call the clinic before the appointment. At least 24 hours before the start, the refund is 100%. With less than 24 hours remaining, the refund is 50% (₹350 for clinic or ₹250 for video at current fees). A missed appointment without cancellation receives no refund.',
     reschedulingPolicy:
-      'Appointments may be rescheduled subject to available time slots. Please contact 9440412613.',
+      'Contact the clinic at least 12 hours ahead to reschedule once free of charge, subject to availability. The clinic may reschedule for emergencies or doctor unavailability. Arrive 10 minutes early or join video 5 minutes early. After a 15-minute grace period you may need another booking.',
   },
   consultations: {
     inPersonOverview:
-      'Visit the clinic in MVP Colony, Visakhapatnam for a structured face-to-face clinical evaluation, physical examination, vital signs review, and personalized medical advice.',
+      'Visit the clinic in Sector 5, MVP Colony, Visakhapatnam for a structured face-to-face clinical evaluation, physical examination, vital signs review, and personalized medical advice.',
     onlineOverview:
       'Connect from anywhere through an encrypted private video consultation room for medical guidance, report reviews, chronic condition follow-ups, and ongoing care.',
   },

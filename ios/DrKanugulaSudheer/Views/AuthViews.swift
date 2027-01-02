@@ -61,7 +61,7 @@ struct WelcomeView: View {
                         Text("MD (General Medicine), FIAMS")
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(ClinicTheme.secondary)
-                        Label("MVP Colony, Visakhapatnam", systemImage: "mappin.and.ellipse")
+                        Label("Sector 5, MVP Colony, Visakhapatnam", systemImage: "mappin.and.ellipse")
                             .font(.caption2)
                             .foregroundStyle(ClinicTheme.textMuted)
                     }
@@ -130,11 +130,41 @@ struct WelcomeView: View {
     }
 }
 
+let practiceTermsText = """
+1. Medical emergencies\nVideo consultations and clinic visits are not available for medical emergencies. Contact emergency services or go to the nearest hospital immediately. Do not wait for a booking or a reply.
+
+2. Fees and confirmation\nA clinic visit costs ₹700 and a video consultation costs ₹500 per patient. Pay in advance through Razorpay. Your booking reference acknowledges payment. The clinic confirms availability separately. Medicines, tests and procedures may cost extra.
+
+3. Cancellations and refunds\nCancel in My Visits or call the clinic before the appointment. At least 24 hours before the start, the refund is 100%. With less than 24 hours remaining, the refund is 50% (₹350 for clinic or ₹250 for video at current fees). A missed appointment without cancellation receives no refund.
+
+4. Clinic cancellations and payment issues\nIf the clinic cancels or cannot offer your slot, you receive a full refund. Duplicate payments are refunded in full. If a technical problem prevents completion of a video consultation, contact the clinic for free rescheduling or a full refund. Approved refunds usually reach the original payment method within 5–7 working days.
+
+5. Rescheduling and arrival\nContact the clinic at least 12 hours ahead to reschedule once free of charge, subject to availability. The clinic may reschedule for emergencies or doctor unavailability. Arrive 10 minutes early or join video 5 minutes early. After a 15-minute grace period you may need another booking.
+
+6. Follow-up visits\nWith the doctor’s approval, one follow-up for the same condition within seven days is free. Contact the clinic before paying to arrange it. New concerns and later visits carry the applicable fee.
+
+7. Registration and patient information\nBy booking you accept these terms, the Privacy Policy and the Refund and Cancellation Policy. Give accurate identity, age, contact and medical details. Caregivers need the patient’s permission. Share symptoms, reports, medicines and allergies. Tell the doctor about worsening symptoms or adverse reactions.
+
+8. Video consent and privacy\nVideo visits require patient consent. The doctor may check identity and consent. Use a private space, stable internet, camera and microphone. Identify anyone present. Obtain everyone’s permission before recording, photographing or sharing the consultation.
+
+9. Medical advice\nVideo limits physical examination. The doctor may recommend an in-person visit, tests or specialist care. Prescribing depends on clinical judgment and applicable rules. A prescription or particular outcome cannot be guaranteed.
+
+10. Data and security\nThe clinic uses information for care, appointments and payments as described in the Privacy Policy. It may share necessary data with authorised providers or as required by law. You may request account deletion subject to medical record retention duties. Keep receipts and booking references. Contact the clinic before paying again if debited without a booking. Keep passwords, OTPs and UPI PINs private.
+
+11. Conduct and legal rights\nRespect staff. Fraud, abuse, prescription misuse or unauthorised sharing may lead to account restrictions under applicable law. Technical interruptions may affect access. Indian law governs these terms and responsibility for service failures and care. Your statutory rights and access to competent courts and consumer forums remain protected.
+
+12. Updates and contact\nMaterial changes will be communicated through the app or website. Review the policies and fee before booking. Call 9440412613 or visit Plus Sixty, Kaveraa Nilayam, 1st Line behind TTD Kalyan Mandapam, Sector 5, MVP Colony, Visakhapatnam, Andhra Pradesh.
+"""
+
 struct EmailInputView: View {
+    @State private var showTerms = false
+    @State private var reviewed = false
+    @State private var agreed = false
     @ObservedObject var viewModel: AppViewModel
     @State private var email = ""
 
     var body: some View {
+        ScrollView {
         VStack(alignment: .leading, spacing: 20) {
             Button {
                 viewModel.errorMessage = nil
@@ -177,6 +207,21 @@ struct EmailInputView: View {
                     .background(ClinicTheme.danger.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
             }
 
+            Button("Read Terms & Conditions") { showTerms = true }
+                .sheet(isPresented: $showTerms) {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 16) {
+                            Text("Terms & Conditions").font(.title.bold())
+                            Text(practiceTermsText)
+                            Button("I have read the terms") {
+                                reviewed = true
+                                showTerms = false
+                            }
+                        }.padding()
+                    }
+                }
+            Toggle("I agree to the Terms & Conditions, Privacy Policy and Refund and Cancellation Policy.", isOn: $agreed)
+                .disabled(!reviewed)
             Button {
                 Task { await viewModel.requestOtp(email: email) }
             } label: {
@@ -195,11 +240,12 @@ struct EmailInputView: View {
                 .background(ClinicTheme.primary, in: Capsule())
                 .foregroundStyle(.white)
             }
-            .disabled(viewModel.loading || !email.contains("@"))
+            .disabled(!agreed || viewModel.loading || !email.contains("@"))
 
             Spacer()
         }
         .padding(24)
+        }
         .background(ClinicTheme.background.ignoresSafeArea())
     }
 }

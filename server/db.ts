@@ -227,6 +227,8 @@ export async function initSchema(db: DbClient): Promise<void> {
 
   // Safe schema migrations for existing local SQLite or remote Postgres DBs
   const safeMigrations = [
+    'ALTER TABLE appointments ADD COLUMN refund_policy_version INTEGER NOT NULL DEFAULT 1',
+    'ALTER TABLE appointments ADD COLUMN refund_amount_paise INTEGER',
     "ALTER TABLE appointments ADD COLUMN payment_status TEXT NOT NULL DEFAULT 'unpaid'",
     'ALTER TABLE appointments ADD COLUMN payment_amount_inr INTEGER NOT NULL DEFAULT 0',
     "ALTER TABLE appointments ADD COLUMN razorpay_order_id TEXT NOT NULL DEFAULT ''",

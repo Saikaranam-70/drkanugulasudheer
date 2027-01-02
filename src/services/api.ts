@@ -7,7 +7,6 @@ import {
   CalendarDayStatus,
   ConsultationType,
   ContactMessageRecord,
-  HealthArticle,
   RegisteredPatientRecord,
   SiteConfig,
   SlotInfo,
@@ -15,7 +14,7 @@ import {
 } from '../types';
 
 const ADMIN_TOKEN_KEY = 'ks_admin_jwt';
-const API_BASE = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '');
+export const API_BASE = import.meta.env.MODE === 'production' ? 'https://api.plussixty.in' : (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '');
 
 export function getStoredAdminToken(): string | null {
   return localStorage.getItem(ADMIN_TOKEN_KEY);
@@ -56,17 +55,6 @@ return data as T;
 export const api = {
   // Public
   getPublicConfig: () => request<{ config: SiteConfig }>('/api/public/config'),
-
-  getArticles: (params?: { category?: string; search?: string }) => {
-    const qs = new URLSearchParams();
-    if (params?.category && params.category !== 'All') qs.set('category', params.category);
-    if (params?.search) qs.set('search', params.search);
-    const suffix = qs.toString() ? `?${qs.toString()}` : '';
-    return request<{ articles: HealthArticle[] }>(`/api/public/articles${suffix}`);
-  },
-
-  getArticleBySlug: (slug: string) =>
-    request<{ article: HealthArticle; related: HealthArticle[] }>(`/api/public/articles/${encodeURIComponent(slug)}`),
 
   getCalendarMonth: (month: string, type: ConsultationType) =>
     request<{ month: string; mode: ConsultationType; days: CalendarDayStatus[] }>(
@@ -306,23 +294,6 @@ export const api = {
       method: 'PUT',
       body: JSON.stringify({ config }),
     }),
-
-  adminGetArticles: () => request<{ articles: HealthArticle[] }>('/api/admin/articles'),
-
-  adminCreateArticle: (payload: Omit<HealthArticle, 'id' | 'slug'>) =>
-    request<{ ok: boolean; slug: string }>('/api/admin/articles', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    }),
-
-  adminUpdateArticle: (id: number, payload: Omit<HealthArticle, 'id' | 'slug'>) =>
-    request<{ ok: boolean }>(`/api/admin/articles/${id}`, {
-      method: 'PUT',
-      body: JSON.stringify(payload),
-    }),
-
-  adminDeleteArticle: (id: number) =>
-    request<{ ok: boolean }>(`/api/admin/articles/${id}`, { method: 'DELETE' }),
 
   adminGetMessages: () => request<{ messages: ContactMessageRecord[] }>('/api/admin/messages'),
 

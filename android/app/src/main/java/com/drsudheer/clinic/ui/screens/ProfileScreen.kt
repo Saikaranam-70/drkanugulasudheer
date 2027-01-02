@@ -636,18 +636,8 @@ private fun LegalDocumentDialog(
             "3. Video & Audio Privacy" to "Online video consultations use encrypted WebRTC peer-to-peer transport inside the app and are not recorded.",
             "4. Patient Rights (DPDP Act 2023)" to "You may update or permanently delete your account anytime inside Profile -> Delete Account & Data, or online at ${BuildConfig.WEB_BASE_URL}/delete-account.",
         )
-        LegalDocType.TERMS -> listOf(
-            "1. Appointment Booking" to "Booking a slot submits a consultation request confirmed by the clinic according to live availability.",
-            "2. Cancellation Policy" to uiState.siteConfig.clinic.cancellationPolicy.ifBlank { "Please cancel via My Visits or notify ${uiState.siteConfig.doctor.phone} prior to your slot." },
-            "3. Rescheduling Policy" to uiState.siteConfig.clinic.reschedulingPolicy.ifBlank { "Appointments may be rescheduled subject to open slots by contacting ${uiState.siteConfig.doctor.phone}." },
-            "4. Online Video Conditions" to "Online consultations are intended for non-emergency guidance, report reviews, and follow-ups.",
-        )
-        LegalDocType.REFUND -> listOf(
-            "1. Pre-Paid Consultations" to "Online pre-payments in INR via Razorpay immediately reserve your consultation slot pending clinic confirmation.",
-            "2. Clinic Cancellation = 100% Refund" to "If the clinic declines or cancels a pre-paid appointment, a full refund is initiated automatically back to your original UPI, card, or bank account.",
-            "3. Processing Timeline" to "Refunds are processed strictly to the original payment method within 5–7 working days via Razorpay.",
-            "4. Payment Support" to "For billing or refund queries, contact ${uiState.siteConfig.doctor.phone} (${uiState.siteConfig.clinic.clinicAddress}).",
-        )
+        LegalDocType.TERMS -> practiceTerms
+        LegalDocType.REFUND -> practiceTerms.subList(1, 6)
         LegalDocType.PRICING -> listOf(
             "In-Person Clinic Visit (Visakhapatnam)" to "${uiState.siteConfig.clinic.consultationFeeInPerson.ifBlank { "₹${uiState.paymentConfig.inPersonFeeInr}" }} per visit at ${uiState.siteConfig.clinic.clinicAddress}.",
             "Online Video Consultation" to "${uiState.siteConfig.clinic.consultationFeeVideo.ifBlank { "₹${uiState.paymentConfig.videoFeeInr}" }} per consultation inside encrypted native video rooms.",

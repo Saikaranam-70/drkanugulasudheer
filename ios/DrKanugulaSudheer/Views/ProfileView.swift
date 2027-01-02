@@ -288,7 +288,7 @@ struct ProfileView: View {
         case .privacy:
             return "We collect your email for OTP sign-in and personal details strictly to schedule and deliver consultations with \(viewModel.siteConfig.doctor.name). Online video rooms use encrypted WebRTC peer-to-peer streams and are not recorded. You may delete your account anytime in Profile -> Delete Account & Data."
         case .terms:
-            return "Appointments are confirmed subject to live schedule availability. \(viewModel.siteConfig.clinic.cancellationPolicy)\n\n\(viewModel.siteConfig.clinic.reschedulingPolicy)"
+            return practiceTermsText
         case .telemedicine:
             return "Online video consultations follow Indian Telemedicine Practice Guidelines and are designed for non-emergency consultations, report reviews, and follow-ups."
         case .emergency:
