@@ -436,7 +436,7 @@ async function main() {
     await db.run(
       `INSERT INTO appointments
        (booking_ref, consultation_type, appointment_date, time_slot, patient_name, patient_phone, patient_email, patient_age, patient_gender, reason, visit_type, status, notes, video_room_code, video_patient_token, video_room_status, payment_status, payment_amount_inr, razorpay_order_id, razorpay_payment_id, razorpay_signature, created_at, updated_at, refund_policy_version)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 2)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 3)`,
       [
         bookingRef,
         params.consultationType,
@@ -1451,10 +1451,8 @@ async function main() {
         return;
       }
 
-      // Preserve the full advance refund for bookings created under the earlier terms.
-      const late = Number(appt.refund_policy_version) >= 2 && remaining < 24 * 60 * 60 * 1000;
       const paid = appt.payment_status === 'paid';
-      const refundPaise = paid ? Math.round(Number(appt.payment_amount_inr) * (late ? 50 : 100)) : 0;
+      const refundPaise = paid ? Math.round(Number(appt.payment_amount_inr) * 100) : 0;
       let nextPaymentStatus = paid ? 'refund_pending' : String(appt.payment_status || 'unpaid');
       const roomStatus = appt.consultation_type === 'online_video' ? 'revoked' : 'not_applicable';
       // Claim the cancellation before contacting Razorpay so simultaneous requests cannot refund twice.

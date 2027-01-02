@@ -29,7 +29,7 @@ export const DEFAULT_SITE_CONFIG = {
     consultationFeeVideo: '₹500',
     googleMapsEmbedUrl: '',
     cancellationPolicy:
-      'Cancel in My Visits or call the clinic before the appointment. At least 24 hours before the start, the refund is 100%. With less than 24 hours remaining, the refund is 50% (₹350 for clinic or ₹250 for video at current fees). A missed appointment without cancellation receives no refund.',
+      'Cancel in My Visits or contact the clinic before your appointment starts for a 100% refund of the consultation fee. If you miss the appointment without cancelling, the fee is non-refundable.',
     reschedulingPolicy:
       'Contact the clinic at least 12 hours ahead to reschedule once free of charge, subject to availability. The clinic may reschedule for emergencies or doctor unavailability. Arrive 10 minutes early or join video 5 minutes early. After a 15-minute grace period you may need another booking.',
   },
@@ -389,7 +389,7 @@ export async function seedDatabase(db: DbClient): Promise<void> {
           cfg.clinic.clinicAddress = DEFAULT_SITE_CONFIG.clinic.clinicAddress;
           dirty = true;
         }
-        if (String(cfg.clinic?.cancellationPolicy || '').match(/7095835048|Eligible pre-paid Razorpay bookings/)) {
+        if (String(cfg.clinic?.cancellationPolicy || '').match(/7095835048|Eligible pre-paid Razorpay bookings|With less than 24 hours remaining/)) {
           cfg.clinic.cancellationPolicy = DEFAULT_SITE_CONFIG.clinic.cancellationPolicy;
           dirty = true;
         }
