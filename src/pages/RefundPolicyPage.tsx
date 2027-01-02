@@ -56,7 +56,7 @@ export const RefundPolicyPage: React.FC = () => {
 
             <section className="space-y-2">
               <h2 className="font-heading text-xl font-bold text-[#123C3A]">2. Patient-Initiated Cancellation</h2>
-              <p>Cancel in My Visits or call the clinic before the appointment. At least 24 hours before the start, the refund is 100%. With less than 24 hours remaining, the refund is 50% (₹350 for clinic or ₹250 for video at current fees). A missed appointment without cancellation receives no refund.</p>
+              <p>Cancel in My Visits or contact the clinic before your appointment starts for a 100% refund of the consultation fee. If you miss the appointment without cancelling, the fee is non-refundable.</p>
               <p>
                 Patients using the <strong>Plus Sixty</strong> mobile app can also cancel upcoming bookings directly from the <strong>My Visits</strong> tab prior to the consultation start time.
               </p>

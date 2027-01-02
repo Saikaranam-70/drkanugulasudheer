@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import { TermsContent } from './TermsPage';
+import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
@@ -220,6 +221,9 @@ export const BookAppointmentPage: React.FC = () => {
       ? payConfig.videoFeeInr
       : payConfig.inPersonFeeInr
     : consultationType === 'online_video' ? 500 : 700;
+  const termsDialog = useRef<HTMLDialogElement>(null);
+  const [reviewed, setReviewed] = useState(false);
+  const [atEnd, setAtEnd] = useState(false);
   const [agreed, setAgreed] = useState(false);
   const [videoConsent, setVideoConsent] = useState(false);
   const consentReady = agreed && (consultationType !== 'online_video' || videoConsent);
@@ -843,7 +847,7 @@ export const BookAppointmentPage: React.FC = () => {
                     <ShieldCheck className="h-5 w-5 text-[#1C7770] shrink-0" />
                     <p>
                       {requiresOnlinePayment
-                        ? `Secure online pre-payment of ₹${activeFeeInr} via Razorpay (UPI, Cards, NetBanking). Cancel at least 24 hours ahead for a full refund or later before the start for 50%.`
+                        ? `Secure online pre-payment of ₹${activeFeeInr} via Razorpay (UPI, Cards, NetBanking). Cancel before your appointment starts for a 100% refund.`
                         : 'Your booking request is verified against real-time slot availability. Once submitted, the clinic confirms your slot and activates online video access when applicable.'}
                     </p>
                   </div>
@@ -852,9 +856,39 @@ export const BookAppointmentPage: React.FC = () => {
                   </span>
                 </div>
 
-                <label className="block">
-                  <input type="checkbox" checked={agreed} onChange={e => setAgreed(e.target.checked)} /> I agree to the <a className="underline" href="/terms" target="_blank" rel="noopener">Terms and Conditions</a>, <a className="underline" href="/privacy-policy" target="_blank" rel="noopener">Privacy Policy</a> and <a className="underline" href="/refund-policy" target="_blank" rel="noopener">Refund and Cancellation Policy</a>.
-                </label>
+                <div className="rounded-2xl border border-[#123C3A]/15 p-4 text-[#123C3A]">
+                  <label className="flex cursor-pointer items-start gap-3">
+                    <input type="checkbox" className="mt-1 size-5 shrink-0 accent-[#1C7770]" checked={agreed}
+                      onChange={e => {
+                        if (!reviewed) termsDialog.current?.showModal();
+                        else setAgreed(e.target.checked);
+                      }} />
+                    <span>I agree to the Terms & Conditions, Privacy Policy and Refund Policy.</span>
+                  </label>
+                  <div className="mt-3 flex flex-wrap gap-4 text-sm font-semibold text-[#1C7770]">
+                    <button type="button" onClick={() => termsDialog.current?.showModal()}>Read terms</button>
+                    <a href="/privacy-policy" target="_blank" rel="noopener">Privacy policy</a>
+                    <a href="/refund-policy" target="_blank" rel="noopener">Refund policy</a>
+                  </div>
+                </div>
+                <dialog ref={termsDialog} aria-labelledby="terms-heading"
+                  className="m-auto w-[94vw] max-w-xl rounded-3xl bg-white text-[#123C3A] backdrop:bg-black/50">
+                  <h2 id="terms-heading" className="p-5 text-xl font-bold">Terms & Conditions</h2>
+                  <div tabIndex={0} className="max-h-[55dvh] space-y-3 overflow-y-auto px-4 leading-relaxed"
+                    onScroll={({ currentTarget: el }) => setAtEnd(el.scrollHeight - el.clientHeight - el.scrollTop <= 3)}>
+                    <TermsContent />
+                  </div>
+                  <div className="flex items-center justify-between gap-3 p-5">
+                    <button type="button" onClick={() => termsDialog.current?.close()}>Close</button>
+                    <button type="button" disabled={!atEnd && !reviewed}
+                      className="rounded-full bg-[#123C3A] px-5 py-3 font-semibold text-white disabled:opacity-50"
+                      onClick={() => {
+                        setReviewed(true);
+                        setAgreed(true);
+                        termsDialog.current?.close();
+                      }}>{atEnd || reviewed ? 'I agree' : 'Scroll to the end'}</button>
+                  </div>
+                </dialog>
                 {consultationType === 'online_video' && (
                   <label className="block">
                     <input type="checkbox" checked={videoConsent} onChange={e => setVideoConsent(e.target.checked)} /> I consent to a video consultation and understand that an in-person examination may be needed.
